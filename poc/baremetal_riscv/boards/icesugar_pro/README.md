@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: CERN-OHL-P-2.0 -->
+<!-- Copyright (c) 2026 Taeho Lee, SSCCS Initiative. -->
+
 # The POC's anchors on an iCESugar-Pro
 
 The SystemVerilog substrate on a device. The Rust workspace, the assembly under Spike and the SystemVerilog under

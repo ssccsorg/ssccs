@@ -1,8 +1,7 @@
-// SPDX-License-Identifier: LicenseRef-SSCCS-Research-Preview-1.0
+// SPDX-License-Identifier: CERN-OHL-P-2.0
 // Copyright (c) 2026 Taeho Lee, SSCCS Initiative.
 //
-// Owned by the SSCCS Initiative. See LICENSE at the root of this proof of
-// concept: a copy carries this notice and the revision it was taken from.
+// See LICENSE-CERN-OHL-P-2.0.txt in this directory: the licence travels with a copy.
 //
 // The same anchors, on a die whose constraint the host wrote.
 //

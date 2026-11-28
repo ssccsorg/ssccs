@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 #
-# SPDX-License-Identifier: LicenseRef-SSCCS-Research-Preview-1.0
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Taeho Lee, SSCCS Initiative.
 #
-# Owned by the SSCCS Initiative. See LICENSE at the root of this proof of
-# concept: a copy carries this notice and the revision it was taken from.
+# See LICENSE at the root of this repository.
 #
 # Render the visual assets from the hardware units and the hand-authored
 # timing and FSM sources. Writes SVG and PNG into visuals/out/.

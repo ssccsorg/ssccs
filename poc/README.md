@@ -167,8 +167,13 @@ Generated gates follow `fn(*const i64) -> u32`: coordinate pointer in `a0`, gate
 
 ## License
 
-`poc/` is published under the SSCCS Research Preview 1.0. Reading, quoting, and citing are
-permitted; copying it into another work, redistributing it, and using it in a product need
-prior written permission. See [`LICENSE`](LICENSE).
+Software in `poc/` is licensed under Apache 2.0.
 
-Every file states `SPDX-License-Identifier: LicenseRef-SSCCS-Research-Preview-1.0`.
+Hardware sources are licensed under CERN-OHL-P v2: the HDL, the board and
+timing constraints, and the synthesis and PDK flow under
+`baremetal_riscv/sv/`, `baremetal_riscv/boards/`, and `visuals/layout/`.
+Every file in those three directories states
+`SPDX-License-Identifier: CERN-OHL-P-2.0`, and the licence text is in
+[`LICENSE-CERN-OHL-P-2.0.txt`](LICENSE-CERN-OHL-P-2.0.txt).
+
+See [`LICENSE`](LICENSE) for the scope of the two.
