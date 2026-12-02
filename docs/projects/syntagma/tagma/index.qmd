@@ -581,7 +581,7 @@ The software numbers come from the hardware-comparison baseline (`sw/rust/benche
 
 For the N=1 dense case, hardware is not a speedup. The entire working set fits in L1 cache, and the software already runs at memory speed. A sweep goes the same way: the software loop decodes all 11,172 code points in 1.92 us where the pipeline needs 80 us at 140 MHz. Latency and throughput both belong to the software, so this realization is an anchor rather than a competitor. What it establishes is that the primitive runs, and what it makes visible is where a system's cost would sit. The decode is 388 cells and about 3 pJ per coordinate in Sky130, which is a device figure with no measured software counterpart in this work. The store for the same space is thirty-two to one hundred and twenty-seven times the decoder's area. The arithmetic is close to free and the memory is the design, so the forward question is the shape of the memory traffic rather than the speed of the decode.
 
-The Sky130 standard cell flow runs in CI (ORFS, `hw` job in the syntagma repository): the registered demo top occupies 4430 $\mu$m$^2$ at 33.7% utilization, with a 10.74 ns critical path and +72.77 ns slack; the pure decoder is 388 Sky130 cells and 2826 $\mu$m$^2$. Power at the workload's activity is 36.1 uW, of which about 3 pJ is the cost of one coordinate, and the figure is provisional because two runs of the same flow differ by fifteen times on the same basis (Section [*-@sec-appendix-hw-record*]).
+The Sky130 standard cell flow runs in CI (ORFS, `hw` job in the syntagma repository): the registered demo top occupies 4430 $\mu$m$^2$ at 33.7% utilization, closes at the 12 MHz board-equivalent clock (83.33 ns) with a 10.74 ns critical path, +72.77 ns slack, and 0.00 total negative slack. Power is 36.1 uW at the workload's activity, of which about 3 pJ is the cost of one coordinate, and 57.8 uW at the tool's default; the figure is provisional because two runs of the same flow differ by fifteen times on the same basis (Section [*-@sec-appendix-hw-record*]).
 
 The coprocessor path (above) attaches Tagma to a linear memory system: the coordinate is decoded and the result is used as an address in conventional memory. Two extensions remain future directions:
 
@@ -655,15 +655,6 @@ The three units are synthesized with Yosys; the decoder is also placed and route
 | Sky130 area | 388 cells, 2826 um^2 | OpenROAD, `yosys stat -liberty` |
 
 The compose and distance units are measured in the 2-input gate library only: 258 and 1329 cells. The distance figure carries two decoders, because a pair needs both operands decoded; the comparators and subtractors around them are the remaining about 153 cells.
-
-The registered demo top, which adds clocking and the LED output, is measured on Sky130 at the 12 MHz board-equivalent clock (83.33 ns):
-
-| Demo metric | Value |
-|-------------|-------|
-| design area | 4631 um^2, 35% utilization |
-| critical path delay | 11.19 ns |
-| worst setup slack | +72.33 ns |
-| total power | 0.897 mW |
 
 Place and route numbers are tool-version dependent: the image (nextpnr 0.6, Ubuntu) measured 62.35 ns / 16.04 MHz on the demo, while the host Homebrew toolchain measured 59.55 ns / 16.79 MHz.
 
