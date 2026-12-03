@@ -98,7 +98,7 @@ This report is the development plan and the measured outcome for a coordinate la
 
 ### The multi-filter scan gap
 
-`TableScanInitGlobal` in `src/function/table/table_scan.cpp` decides between a table scan and an index scan. The gate ran on DuckDB v1.5.5, where a multi-filter query had no index path and scanned the table. The current scan uses one ART and applies the other filters to the fetched rows, and the FIXME for scanning several ARTs and intersecting their row IDs remains:
+`TableScanInitGlobal` in `src/function/table/table_scan.cpp` decides between a table scan and an index scan. The gate ran on DuckDB v1.5.5, where a multi-filter query had no index path and scanned the table. The current scan uses one ART and applies the other filters to the fetched rows. Upstream duckdb/duckdb still carries the FIXME for scanning several ARTs and intersecting their row IDs:
 
 ```text
 // FIXME: For multiple filters, i.e., a = 11 AND b = 24, we could also
@@ -193,7 +193,7 @@ The verdict is a measured win at point-query volume. The extension table functio
 
 :::
 
-The A/B measured the per-query point cost across four table sizes with the release build. The scan cost grows with N from 0.479 ms at 9.9M rows to 4.106 ms at 600M rows, while the lattice stays flat between 0.311 ms and 0.362 ms. The ratio therefore grows with N: 1.54x at 9.9M, 3.5x at 100M, 6.8x at 300M, and 11.3x at 600M. The projected 1B-row point follows from the linear scan model and is marked as a projection, not a measurement; the 1B run is infeasible on this machine (21 GB free disk against an estimated 40 GB peak).
+The A/B measured the per-query point cost across four table sizes with the release build. The scan cost grows with N from 0.479 ms at 9.9M rows to 4.106 ms at 600M rows, while the lattice stays flat between 0.311 ms and 0.362 ms. The speedup grows with N: 1.54x at 9.9M, 3.5x at 100M, 6.8x at 300M, and 11.3x at 600M. The projected 1B-row point follows from the linear scan model and is marked as a projection, not a measurement; the 1B run is infeasible on this machine (21 GB free disk against an estimated 40 GB peak).
 
 The scan baseline is a zonemap-pruned scan, not a full table scan: EXPLAIN ANALYZE on the 600M table reports 2 of 4,876 row groups scanned for the P3 point. The scan cost grows with N because DuckDB checks every row group's zonemap metadata (about 0.76 us per row group, 81 row groups at 9.9M against 4,876 at 600M), and the lattice skips that traversal with the closed form. The full table scan (9,938,375 rows, 1 matched) was measured only on the random-order gate table.
 

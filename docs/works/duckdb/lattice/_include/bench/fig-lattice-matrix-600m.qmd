@@ -1,6 +1,6 @@
 ```{python}
 #| label: fig-lattice-matrix-600m
-#| fig-cap: "Median wall time per query at 600M rows, B0 scan against B2 lattice (log scale)"
+#| fig-cap: "Median wall time per query at 600M rows, B0 scan against B2 lattice (log scale). The B2 P3 point is the CLI timer floor, not a resolved measurement."
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -24,10 +24,13 @@ ax.grid(axis='y', linestyle=':', alpha=0.4)
 
 for xi, (y0, y2) in enumerate(zip(b0, b2)):
     ax.text(xi - width / 2, y0 * 1.25, f'{y0:.0f}', ha='center', fontsize=8)
-    ax.text(xi + width / 2, y2 * 1.25, f'{y2:.0f}', ha='center', fontsize=8)
+    label = f'{y2:.0f}'
+    if xi == 0:
+        label += ' (floor)'
+    ax.text(xi + width / 2, y2 * 1.25, label, ha='center', fontsize=8)
 
-ax.annotate('point and range: lattice wins\nwide result: the table function vehicle bounds it',
-            xy=(2, 508), xytext=(0.35, 60), fontsize=8,
+ax.annotate('point and range: lattice wins\nS1 returns 710,649 rows: row emission binds it',
+            xy=(2, 508), xytext=(0.2, 60), fontsize=8,
             arrowprops=dict(arrowstyle='->', color='black', lw=0.8),
             bbox=dict(boxstyle='round,pad=0.2', facecolor='white', edgecolor='black', alpha=0.8))
 
