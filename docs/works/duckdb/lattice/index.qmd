@@ -165,13 +165,13 @@ Metrics. Median wall time over seven warm runs per class and selectivity, the TA
 
 Decision rule. The gate passes when, at the target selectivities at or below 0.1 percent, the multi-filter point query processes a measured multiple of the matching rows and the scan dominates the query cost.
 
-Outcome. The gate ran on the installed DuckDB v1.5.5 with 10 threads. Every multi-filter query (P2, P3, R2, R3) scanned all 9,938,375 rows even with indexes on all three dimensions, confirming the FIXME at scale. The benchmark point is P3, the three-dimension point query: 9,938,375 rows scanned, 1 matched, 1.35 ms (count) and 1.43 ms (payload). The ART index never activated under the default settings, because the minimum single-dimension selectivity (0.465 percent) exceeds the 0.1 percent threshold; with the threshold forced to 1.0, the ART path took 25.3 ms against 1.27 ms for the full scan. The query-volume measurement ran 100,000 point queries in 136.5 s (1.37 ms per query), and the parameterized path measured 156.8 s. The file-backed table (92 MB, OS-cached) measured 1.77 ms for the point query. The cold-cache measurement requires root for purge on macOS and is recorded as pending. The gate passes: the scan is the entire cost of the multi-filter point query at the target selectivities. The benchmark script and the full results live on the fork branch under `benchmark/lattice`.
+Outcome. The gate ran on the installed DuckDB v1.5.5 with 10 threads. Every multi-filter query (P2, P3, R2, R3) scanned all 9,938,375 rows even with indexes on all three dimensions, confirming the FIXME at scale. The benchmark point is P3, the three-dimension point query: 9,938,375 rows scanned, 1 matched, 1.35 ms (count) and 1.43 ms (payload). The ART index never activated under the default settings, because the minimum single-dimension selectivity (0.465 percent) exceeds the 0.1 percent threshold; with the threshold forced to 1.0, the ART path took 25.3 ms against 1.27 ms for the full scan. The query-volume measurement ran 100,000 point queries in 136.5 s (1.37 ms per query), and the parameterized path measured 156.8 s. The file-backed table (92 MB, OS-cached) measured 1.77 ms for the point query. The cold-cache measurement requires root for purge on macOS and is not in this record. The gate passes: the scan is the entire cost of the multi-filter point query at the target selectivities. The benchmark script and the full results are under `benchmark/lattice`.
 
 ### Phase 2: lattice prototype (complete)
 
 The physical layout decision is lattice-sorted storage. A one-time conversion rewrites the table in lattice order, a cell maps to a row offset in closed form, and the dimension columns become positional. The gate data decided the choice: the cell-to-row map alternative would add about 80 MB to the 92 MB file and must be maintained on append, while lattice order removes the dimension storage and the scan together.
 
-The `lattice_scan` extension table function is implemented on the fork branch `54-duckdb-lattice`:
+The `lattice_scan` extension table function is implemented in the fork:
 
 ```text
 SELECT * FROM lattice_scan('table', 'd1,d2,d3', 'payload', E1, E2, E3,
@@ -193,11 +193,11 @@ The A/B (`benchmark/lattice/bench_ab.py`) measured the scaling law with the rele
 
 The lattice per-query cost is flat in the table size (0.31 to 0.36 ms from 9.9M to 600M rows), the scan grows linearly, and the ratio grows with N. The matrix P3 point at 600M measures 15 ms against 1 ms for the lattice (the 1 ms floor is the CLI timer resolution; the volume measurement is the reliable comparison). Wide queries lose through the table function vehicle: the S1 point at 600M returns 710,649 rows in 508 ms against 15 ms for the scan. The lattice is a point-lookup access path; the row-emission cost for wide results is the next optimization target.
 
-The syntagma core upgrade (mixed-radix box enumeration, parameterized sets) was not required by the prototype: the odometer is implemented inline in the extension. The upgrade remains scoped for the row-emission and general-dimension follow-ups.
+The syntagma core upgrade (mixed-radix box enumeration, parameterized sets) was not required by the prototype: the odometer is implemented inline in the extension. The row-emission and general-dimension directions require the upgrade.
 
 ### Phase 3: verdict and extension (verdict recorded)
 
-The verdict is a measured win at point-query volume. The extension table function is the measured demonstration vehicle on the fork branch, benchmarked against the stock engine in the same build. The transparent query routing through the optimizer remains a fork patch follow-up. The in-memory near-parity at 9.9M rows was the small-scan regime, not a structural loss; the scaling law shows the ratio growing with N. The comparison baseline is the zonemap-pruned scan on the lattice-sorted table (2 of 4,876 row groups for the P3 point at 600M), and the cold-cache I/O case is measured and refuted for point queries on the sorted table.
+The verdict is a measured win at point-query volume. The extension table function is the measured demonstration vehicle in the fork, benchmarked against the stock engine in the same build. The transparent query routing through the optimizer remains open. The in-memory near-parity at 9.9M rows was the small-scan regime, not a structural loss; the scaling law shows the ratio growing with N. The comparison baseline is the zonemap-pruned scan on the lattice-sorted table (2 of 4,876 row groups for the P3 point at 600M), and the cold-cache I/O case is measured and refuted for point queries on the sorted table.
 
 ## Measured results and final insights
 
@@ -227,16 +227,16 @@ The scan baseline is a zonemap-pruned scan, not a full table scan: EXPLAIN ANALY
 
 At 600M rows the point query measures 15 ms for the scan against 1 ms for the lattice (the 1 ms floor is the CLI timer resolution; the volume measurement is the reliable comparison), and the range box measures 13 ms against 3 ms. The wide S1 point, which returns 710,649 rows, measures 508 ms for the lattice against 15 ms for the scan: the table function vehicle bounds wide results, not the addressing. The waste chart shows the gate benchmark point at 9.9M rows, where the scan processes 9,938,375 rows to return 1.
 
-The cold-cache I/O measurement (page cache purged with root purge plus 24 GB memory pressure before every query, three samples, 600M table): P3 scan 27 ms against lattice 10 ms (2.7x), R3 27 ms against 15 ms (1.8x), and S1 lattice 873 ms against scan 26 ms. The cold ratio is smaller than the warm ratio because the pruned scan reads only the row-group metadata (about 19 MB) plus the residual row groups, and the lattice pays a fixed cold-start latency of 9 to 10 ms independent of the table size. The full record is `benchmark/lattice/results/cold_io.json` on the fork branch `55-join-probe`.
+The cold-cache I/O measurement (page cache purged with root purge plus 24 GB memory pressure before every query, three samples, 600M table): P3 scan 27 ms against lattice 10 ms (2.7x), R3 27 ms against 15 ms (1.8x), and S1 lattice 873 ms against scan 26 ms. The cold ratio is smaller than the warm ratio because the pruned scan reads only the row-group metadata (about 19 MB) plus the residual row groups, and the lattice pays a fixed cold-start latency of 9 to 10 ms independent of the table size. The full record is `benchmark/lattice/results/cold_io.json`.
 
 ### Final insights
 
 1. The lattice per-query cost is independent of the table size. The 0.311 to 0.362 ms range across 9.9M to 600M rows is the measured verification of the ExaVerif pattern in DuckDB: the access cost scales with the subspace, not the space. The baseline scan is zonemap-pruned (2 of 4,876 row groups for the P3 point at 600M), so the win is skipping the row-group metadata traversal plus the residual row-group reads.
 2. The gate overestimated the scan share. The 1.37 ms per query measured through the python driver at 9.9M rows included a large driver component; the in-process release measurement is 0.479 ms. The A/B numbers are the reliable ones.
-3. The ART index is not a competitor on this table. The default threshold never activates it, the forced path loses to the scan (25.3 ms against 1.27 ms at 9.9M rows), and multi-filter queries have no index path at all. The multi-dimension index baseline is a fork-patch follow-up.
+3. The ART index is not a competitor on the lattice table. The default threshold never activates it, and the forced path loses to the scan (25.3 ms against 1.27 ms at 9.9M rows). The gate ran on DuckDB v1.5.5, where a multi-filter query had no index path. Current main scans one ART and applies the other filters to the fetched rows, and the section below measures the intersection.
 4. The wide-query limitation is the vehicle, not the addressing. The S1 result at 600M rows is 508 ms for 710,649 rows emitted through the table function; the next optimization is vectorized row emission and a parallel odometer.
 5. The I/O-dominated case is measured and refuted for point queries on the lattice-sorted table. With the page cache purged (root purge plus 24 GB memory pressure), the cold P3 ratio at 600M is 2.7x against 16x warm, because the scan is pruned to about 20 MB of row-group metadata plus data, and the lattice pays a fixed cold-start latency of about 9 to 10 ms independent of the table size. The ROOT-style I/O win would need a workload where the scan reads the whole file, which the sorted layout prevents. The result lives in `benchmark/lattice/results/cold_io.json`.
-6. The syntagma core upgrade was not required by the prototype. The inline odometer sufficed. The join generalization (the perfect hash join extension) is implemented and measured on the fork branch `55-join-probe` with a limited advantage (1.33x probe-dominated 3D, 0.8x build-dominated), so the upgrade's remaining drivers are general dimension count, wide-result row emission, and the virtual lattice columns track.
+6. The syntagma core upgrade was not required by the prototype. The inline odometer sufficed. The join generalization (the perfect hash join extension) is implemented and measured in the fork with a limited advantage (1.33x probe-dominated 3D, 0.8x build-dominated), so the upgrade's remaining drivers are general dimension count, wide-result row emission, and the virtual lattice columns track.
 
 ## The syntagma core upgrade scope
 
@@ -246,7 +246,7 @@ The integration is bidirectional: the DuckDB prototype uses the C++ port under `
 - Parameterized set structures sized per row group (122,880 rows), with a dense bitmap near 15 KB per dimension set and an interval list for the sparse case, replacing the fixed 11,172-slot `CoordSet` in the DuckDB context.
 - Mixed-radix box enumeration over per-dimension strides, generalizing the uniform `BoundingBoxIter`.
 
-The prototype implemented the enumeration inline and did not require the upgrade. The upgrade lands with the follow-ups: general dimension count, wide-result row emission, and the virtual lattice columns track.
+The prototype implemented the enumeration inline and did not require the upgrade. The upgrade covers general dimension count, wide-result row emission, and the virtual lattice columns.
 
 ## Risks and boundaries
 
@@ -254,8 +254,21 @@ The DuckDB core is scan-first by design, so the extension path is the realistic 
 
 ## Status
 
-Phase 1 is complete and the gate passes. Phase 2 is complete: the physical layout decision (lattice-sorted storage) is recorded under `benchmark/lattice/layout_decision.md`, the addressing implementation is verified under `extension/lattice`, and the A/B scaling curve is recorded under `benchmark/lattice/results`. Phase 3 records a measured win at point-query volume, with the scaling law confirmed across four table sizes (1.54x at 9.9M to 11.3x at 600M), against the zonemap-pruned scan baseline. All work lives on the fork branches `54-duckdb-lattice` and `55-join-probe` in `ssccsorg/duckdb`. The track issue is #54 in `ssccsorg/syntagma`. Follow-ups: wide-result row emission, the transparent fork patch, and the re-scoped syntagma core upgrade for general dimensions. The cold-cache I/O case is closed with a refuted hypothesis for point queries on the sorted table.
+Phase 1 is complete and the gate passes. Phase 2 is complete: the physical layout decision (lattice-sorted storage) is recorded under `benchmark/lattice/layout_decision.md`, the addressing implementation is verified under `extension/lattice`, and the A/B scaling curve is recorded under `benchmark/lattice/results`. Phase 3 records a measured win at point-query volume, with the scaling law confirmed across four table sizes (1.54x at 9.9M to 11.3x at 600M), against the zonemap-pruned scan baseline. The cold-cache I/O case is closed with a refuted hypothesis for point queries on the sorted table. The multi-filter index scan is measured against the one-ART path in the section below. Wide-result row emission, transparent routing, and the general-dimension upgrade are outside this record.
 
-## Follow-up track: the multi-filter index scan
+## The multi-filter index scan
 
-The follow-up track (ssccsorg/syntagma #56) implemented the `TableScanInitGlobal` FIXME on the fork branch `56-duckdb-multi-filter-index`: for multi-filter point queries, scan one single-column ART per filtered column and intersect the row-ID sets. Measured on a 100M-row random-order table where the scan cannot prune: 3.7x warm count, 4.9x warm payload, about 4.5x cold (first cold sample 8.6x). The implementation also fixed a latent binding bug in `TryScanIndex` (the unbound index expression references the indexed columns positionally; the update compared it against the table column id, so index scans on non-first columns never activated). The same feature is implemented more completely by upstream duckdb/duckdb pull request #24942, which also includes the binding fix, so the fork branch is kept as the measurement record (bench, verification, results under `benchmark/lattice/`) rather than an upstream contribution.
+The `TableScanInitGlobal` FIXME offers two directions: scan one single-column ART per filtered column and intersect the row IDs, or build a compound ART. This section covers the first.
+
+The current scan uses one ART and applies the other filters to the fetched rows. A multi-filter point query therefore fetches every candidate of that ART and discards the rows that fail the other filters. The intersection scans the qualifying single-column ARTs one at a time, intersects the running row-ID set, and stops once one candidate remains. Every other filter still applies to the fetched rows, so a filtered column without an index narrows less and the result stays correct.
+
+The measurement uses a 100M-row table with `a` and `b` from 0 to 9,999, both indexed, and an unindexed copy of `b` for the one-ART arm.
+
+| Query | One ART + residual | Intersection | Table scan |
+| :--- | ---: | ---: | ---: |
+| `count(*)`, `a = 5000 AND b = 5000` | 1.85 ms | 0.93 ms | 28.4 ms |
+| `payload`, `a = 5000 AND b = 5000` | 2.71 ms | 0.89 ms | 27.1 ms |
+
+The intersection measures 1.99x (count) and 3.05x (payload) over the one-ART path, and about 30x over the table scan. The gain is the fetched-row count: the one-ART path fetches 10,000 candidates, the intersection fetches one. The ART scan cost stays.
+
+Correctness covers point and range intersections, an empty intersection, a third indexed column, a residual unindexed column, an update and a delete through the delta indexes, and NULLs. The test is `test/sql/index/art/scan/test_art_multi_filter_intersection.test`; the benchmark is `benchmark/micro/index/point/multi_filter_index_intersection.benchmark`. The compound-ART direction remains open.
