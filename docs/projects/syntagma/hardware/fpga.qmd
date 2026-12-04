@@ -1,7 +1,7 @@
 ---
 title: "FPGA"
-subtitle: "Upduino 3.1 and iCESugar-Pro demos, place and route, timing reports"
-date: 2026-08
+subtitle: "Upduino 3.1, iCESugar-Pro, and the 384-LUT boundary: place and route and timing reports"
+date: 2026-12
 date-format: "MMMM, YYYY"
 bibliography: ../_include/reference.bib
 csl: ../../../_include/ieee.csl
@@ -219,3 +219,15 @@ the same video is at [pub-06bcfdd98bd94801a748fa2ff0382400.r2.dev/demo/fpga-ices
 At 40 MHz the image is 478 LUT4, 275 registers, 26 of 56 DP16KD and 2 of 28 MULT18X18D, and the longest path closes at 95.27 MHz.
 
 The ROM depth is the address space rather than the line count, and that is not a preference. A depth of 11,172, which is not a power of two, was mapped into 18 DP16KD blocks holding 9,216 words of 18 bits, so every line past the shortfall was compared against nothing and the image refused the file it should have accepted. At a depth of 16,384 the same file maps into 26 blocks and the verdict is 1. The failure is silent and reads as a genuine refusal, which is why the depth is stated in the source and the reason is written beside it. `make sim-anchor` gates the same comparison in simulation, so the 11,172 line file answers as it should before an image is built from it.
+
+## The 384-LUT boundary
+
+The demo top uses 255 of the UP5K's 5,280 logic cells, so the part was not the constraint. The smallest iCE40 is the LP384, 384 LUT4, and the CM49 package is the only one with the 33 pins the demo needs. The demo was placed and timed there as a boundary measurement, without a board.
+
+- 255 of 384 ICESTORM_LC, 66%.
+- `icetime` reports 32.15 ns, 31.10 MHz.
+- The 12 MHz constraint is 83.33 ns, so the placement closes it with 51.18 ns to spare.
+
+The placement and timing are the result. The bitstream-equivalence channel did not follow the part down: `icebox_vlog` recovers the LP384 bitstream but declares the `i`, `m`, `f`, and `led_valid` outputs as inputs, so the ASC simulation reads zero and reports 65,535 mismatches. The same testbench and Verilator on the UP5K pass over all 65,536 code points. The LP384 result is a placement and timing boundary; the bitstream-equivalence claim remains on the UP5K. The two results are separate, and the failed equivalence names the tool boundary rather than a design boundary.
+
+The target is `hw/boards/lp384/tagma_demo.pcf`; `make pnr` places it, and `make sim-pnr` runs the UP5K equivalence channel.

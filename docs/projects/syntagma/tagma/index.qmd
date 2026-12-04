@@ -693,7 +693,7 @@ Reproduction: `make -C hw check` runs the whole gate (simulation, synthesis, and
 
 A reference implementation that has never run on a part is a claim about a netlist. Two FPGA targets close that gap, and neither is there to beat a processor.
 
-The iCE40 UP5K is a second part and carries the demo top at 255 logic cells of 5,280, closing the 12 MHz board clock at 16.79 MHz, and the placed-and-routed bitstream is recovered and compared against the RTL over all 65,536 code points, so the bitstream and the source agree rather than merely deriving from it. The ECP5 carries the same RTL and adds a pipelined decoder at one code point per clock; the bench for both parts is in Appendix [*-@sec-appendix-hw-record*].
+The iCE40 UP5K is a second part and carries the demo top at 255 logic cells of 5,280, closing the 12 MHz board clock at 16.79 MHz, and the placed-and-routed bitstream is recovered and compared against the RTL over all 65,536 code points, so the bitstream and the source agree rather than merely deriving from it. The ECP5 carries the same RTL and adds a pipelined decoder at one code point per clock; the bench for both parts is in Appendix [*-@sec-appendix-hw-record*]. The same demo fits the smallest iCE40, the LP384, at 255 of 384 logic cells (66%) and closes the 12 MHz constraint at 31.10 MHz. The LP384 recovery is not yet simulatable with `icebox_vlog`, so the 65,536-point bitstream comparison remains on the UP5K.
 
 The device also checks the reference rather than only itself. A build sweeps the valid range, accumulates a checksum of the three axes over one sweep, and compares it on the die against a constant derived from the anchors `tagma_core` exports. The verdict leaves the part on pins that the on-board debugger reads, so the comparison is recorded without a person at the board.
 
@@ -1032,7 +1032,7 @@ This appendix holds what the body states in numbers: the bench, the two device r
 
 ### The bench
 
-Two targets, and each answers a question the other cannot. The iCE40 UP5K carries the demo top, which is the decode read by eye: a code point in, three axes out, and no host in the loop. Its placed-and-routed bitstream was recovered and compared against the RTL over all 65,536 code points, so the source and the programmed part agree rather than merely deriving from one another.
+Two boards and a placement boundary, and each answers a question the others cannot. The iCE40 UP5K carries the demo top, which is the decode read by eye: a code point in, three axes out, and no host in the loop. Its placed-and-routed bitstream was recovered and compared against the RTL over all 65,536 code points, so the source and the programmed part agree rather than merely deriving from one another. A third target, the LP384, measures the low-end fit of the same demo: 255 of 384 logic cells (66%) and 31.10 MHz at the 12 MHz constraint. Its recovered bitstream does not simulate yet, so the equivalence claim remains on the UP5K.
 
 The ECP5 carries the images that answer without a person. It is given the anchors `tagma_core` exports, either as a sweep of the valid range or as one value per valid offset drawn from the format's own alphabet, and it recomputes the checksum of the three axes on the die. The host divides and the die multiplies by a reciprocal, so agreement is between two implementations and not one binary run twice. Over 11,172 values, the two agree.
 
