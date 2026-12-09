@@ -121,7 +121,7 @@ dense grid carrying 1.24 times the event cells. The limits are stated with the
 result: a whole-event read is 1.40 times, because the entry layer, the store
 behind the tree interface delivering the fields, dominates; a narrow column
 selection is upstream's to win below the column crossover, near 7 scalar
-columns for the read path and near 560 with delivery; and O(128), multi-terabyte
+columns for the read path, and near 960 on the whole-event row with delivery; and O(128), multi-terabyte
 samples, and the remote medium need infrastructure. The 128-core row is
 predicted rather than measured: the per-event request count is media-independent
 and settled at the scale measured, so the tendency holds there and only its
@@ -805,7 +805,7 @@ in 0.108 s scattered against 0.107 s sequential over 2,000 events, two reads per
 event, while the baseline pays 683 requests per event and 204.0 s in the
 scattered order against 0.004 requests and 0.445 s over a scan. That is about
 1,890 times, payload for payload and delivery for delivery, or about 360 times for the
-compressed store, against 12 to 14 times on the scan's read path. The scatter
+compressed store, against about 14 times on the scan's read path. The scatter
 penalty is a basket boundary the store's flat request count does not share.
 
 The phase-1 rows remain the measured record of the projection, and that depth is
@@ -815,7 +815,8 @@ scope of the claim. The whole-event read is 1.40 times, not tens of times,
 because the delivery layer costs about 57.6 microseconds per event at single-file
 scale, and the dataset subsection measures how it moves with the walk's scale.
 A narrow column selection is upstream's to win below the column crossover, near
-7 scalar columns for the read path and near 560 with delivery. A cache does not
+7 scalar columns for the read path and near 960 on the whole-event row with
+delivery. A cache does not
 rescue the scattered baseline, but thread scaling does narrow the lead, 14.4 to
 12.3 times over eight cores. And O(128), multi-terabyte samples, and the remote medium need infrastructure
 the measurement machine does not have. The 128-core row is therefore not
@@ -894,4 +895,4 @@ itself.
 
 [^controls-note]: The component and column measurements are in the fork's `benchmarks/tagma/tagma_columns.C` and `benchmarks/tagma/tagma_rdf_columns.C`, run on the same file and machine, and recorded in the tracking issue `ssccsorg/ssccs#120`. One warmed run per row, single core, cache disabled unless stated. `tagma_bench` reads each local source through the page cache before its timed pass, and the two column macros were run after a read of the source, because without that the row order decides the result: a pass over the uncompressed rewrite evicts the store. The full-file rows are therefore quoted as ranges over three steady-state runs.
 
-[^crossover-note]: Per event the column-selective reader costs 0.022 microseconds plus 0.112 per column, from the two-column and 44-column rows, and the coordinate path costs 1.54 microseconds, or 0.74 mapped, independent of the column count. The crossover is a first-order estimate from those two points, not a fitted model. The store's per-event cost includes the benchmark's byte-by-byte checksum over the 2,560-byte record.
+[^crossover-note]: Per event the column-selective reader costs 0.241 microseconds at two columns and 4.69 at 44, so a column costs 0.106 and the reader's own floor is 0.24; the coordinate path costs 0.77 microseconds, or 0.60 mapped, independent of the column count. Dividing the store's cost by the reader's marginal cost per column gives about 7 columns, or about 6 with the store mapped. The estimate is first order from two measured points, not a fitted model. The store's per-event cost includes the benchmark's byte-by-byte checksum over the 2,560-byte record.
