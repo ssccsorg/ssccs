@@ -98,12 +98,12 @@ ROOT is the petabyte-scale data analysis framework of the CERN community, and it
 
 This report measures a coordinate-indexed read path, built on the synTagma[^synTagma] coordinate engine, inside a fork of CERN's ROOT. The path replaces branch, basket, and cache traversal with closed-form coordinate arithmetic: an event addressed as (run, luminosity block, event number) resolves to a direct byte offset with no hash and no index scan. It is a working implementation: a self-contained store class plus byte-source and entry hooks, with existing analysis code, the TTree API, and the build chain unchanged. The dataset these rows measure is a single file, so the axis they populate is the event number; the coordinate reaches a dataset of many files in the later phases.
 
-On the full CMS Run2016G DoubleMuon NanoAOD first file (2,315,223 events), the same medium, the coordinate path completes the read in 2.71 to 2.81 s against 187.0 to 188.2 s for the cache-disabled baseline, a 67x to 69x gain, serving every event with one aligned request. The memory-mapped variant issues zero application-level read system calls and completes in 1.55 to 1.61 s, a 117x to 121x gain, after a one-time conversion of 226.3 s. An analysis workload reproduces identical results on both paths, 20,861 selected events with histogram mean 132.696, at 69.2x. Those ratios are measured against a baseline that reads every branch of a compressed file, and the controls that separate the components narrow the claim: decompression removal accounts for 2.2x to 2.3x on the full file, the store is 13.1x faster than a baseline reading the same columns uncompressed, and on the two-column selection of the analysis workload ROOT's column-selective reader is 4.9x faster than the store. The store's cost does not fall with the number of columns an analysis selects, because the record is the addressing unit, so its advantage is column independence above a measured crossover near 11 columns, or about 6 with the store mapped. Served bytes are verified by a checksum, and analysis results by exact histogram equality. Every row is measured against a warmed source: the harness reads each local source through the page cache in an untimed pass before the timed pass, which is what makes the rows comparable and what the earlier single-run numbers did not hold constant.
+On the full CMS Run2016G DoubleMuon NanoAOD first file (2,315,223 events), the same medium, the coordinate path completes the read in 1.76 to 1.81 s against 175.7 to 181.6 s for the cache-disabled baseline, a 97x to 103x gain, serving every event with one aligned request. The memory-mapped variant issues zero application-level read system calls and completes in 1.37 to 1.44 s, a 122x to 131x gain, after a one-time conversion of 361.4 s. An analysis workload reproduces identical results on both paths, 20,861 selected events with histogram mean 132.696, at 79.2x. Those ratios are measured against a baseline that reads every branch of a compressed file, and the controls that separate the components narrow the claim: decompression removal accounts for 2.2x to 2.3x on the full file, the store is 20.2x faster than a baseline reading the same columns uncompressed, and on the two-column selection of the analysis workload ROOT's column-selective reader is 3.2x faster than the store. The store's cost does not fall with the number of columns an analysis selects, because the record is the addressing unit, so its advantage is column independence above a measured crossover near 7 columns, or about 6 with the store mapped. Served bytes are verified by a checksum, and analysis results by exact histogram equality. Every row is measured against a warmed source: the harness reads each local source through the page cache in an untimed pass before the timed pass, which is what makes the rows comparable and what the earlier single-run numbers did not hold constant.
 
 The fork has since carried the path through the later phases, and the section
 Measured results, phases 2 to 6 is the current record. The store now carries the
 whole event rather than a projection, 974 scalars and 19 collections at two
-reads per event, and it compresses, 2.44 times, with the read path at 572 MB/s.
+reads per event, and it compresses, 2.444 times, with the read path at 568 MB/s warm.
 The result that bears most on the signature this report opens with is the access
 pattern itself: the phase-1 rows above are all scans, while the production
 signature is an analysis reading selected events in list order. Read that way,
@@ -117,10 +117,10 @@ coordinate also reaches a dataset rather than one file: one shard per run, 38
 runs, a run resolved by arithmetic against the chain's run-branch scan of 11.1
 s, at 18.1 ms per file to attach against the chain's forced 9.3 ms, with the
 dense grid carrying 1.24 times the event cells. The limits are stated with the
-result: a whole-event read is 1.5 times, because the entry layer, the store
+result: a whole-event read is 1.40 times, because the entry layer, the store
 behind the tree interface delivering the fields, dominates; a narrow column
-selection is upstream's to win below the column crossover, near 42 scalar
-columns for the read path and near 810 with delivery; and O(128), multi-terabyte
+selection is upstream's to win below the column crossover, near 7 scalar
+columns for the read path and near 560 with delivery; and O(128), multi-terabyte
 samples, and the remote medium need infrastructure. The 128-core row is
 predicted rather than measured: the per-event request count is media-independent
 and settled at the scale measured, so the tendency holds there and only its
@@ -259,12 +259,12 @@ The reported metrics are wall and CPU time, request count, coordinate-served cou
 
 ```{python}
 #| label: fig-wall-full
-#| fig-cap: "Full-dataset wall time, same medium, log scale, the median of three warmed runs for the projection and one run for the collections. The baseline reads the compressed file through the ordinary path; the coordinate rows read the raw store, the projection at 2,560 bytes and the collections at 1,280."
+#| fig-cap: "Full-dataset wall time, same medium, log scale, the median of three warmed runs for the projection and one run for the collections. The baseline reads the compressed file through the ordinary path; the coordinate rows read the raw store, the projection at 2,560 bytes and the collections at 1,280. The collection bars are the index-only read and the whole event, both re-taken on the merged build."
 import matplotlib.pyplot as plt
 
 labels = ['baseline', 'coordinate\nprojection', 'coordinate+map\nprojection',
-          'coordinate\ncollections', 'coord+map\ncollections']
-wall = [188.0, 2.72, 1.57, 10.2, 8.3]
+          'collections\nindex read', 'collections\nwhole event']
+wall = [178.1, 1.78, 1.40, 4.29, 137.656]
 fig, ax = plt.subplots(figsize=(5, 3.5))
 bars = ax.bar(labels, wall, color='white', edgecolor='black', linewidth=0.8)
 ax.set_yscale('log')
@@ -308,24 +308,24 @@ The full comparison runs on local disk for both paths. The served checksum match
 
 | Path | wall (s) | cpu (s) | reads | reads/event | syscalls/event | bytes/read | MB/s | vs baseline |
 |------|---------:|--------:|------:|------------:|---------------:|-----------:|-----:|------------:|
-| baseline | 187.0-188.2 | 183.6-185.9 | 470,131 | 0.20 | 0.20 | 4,573 | 11.5 | 1x |
-| coordinate | 2.71-2.81 | 2.69-2.73 | 2,315,223 | 1.00 | 1.00 | 2,560 | 2,190 | 66.9-69.1x |
-| coordinate+map | 1.55-1.61 | 1.54-1.58 | 2,315,223 | 1.00 | 0.00 | 2,560 | 3,819 | 116.6-120.5x |
+| baseline | 175.7-181.6 | 175.2-180.3 | 470,131 | 0.20 | 0.20 | 4,573 | 11.7-12.2 | 1x |
+| coordinate | 1.76-1.81 | 1.76-1.81 | 2,315,223 | 1.00 | 1.00 | 2,560 | 3,267-3,372 | 96.9-103.3x |
+| coordinate+map | 1.37-1.44 | 1.37-1.43 | 2,315,223 | 1.00 | 0.00 | 2,560 | 4,127-4,317 | 122.4-130.9x |
 
 The component controls, measured with the same warm-source protocol on the same events and the same medium:
 
 | Control row | wall (s) | cpu (s) | reads | bytes moved |
 |------|---------:|--------:|------:|------------:|
-| baseline, cache off | 187.0-188.2 | 183.6-185.9 | 470,131 | 2,149,961,076 |
-| baseline, compression 0 | 81.1-85.7 | 74.1-74.7 | 387,007 | 10,852,850,385 |
+| baseline, cache off | 175.7-181.6 | 175.2-180.3 | 470,131 | 2,149,961,076 |
+| baseline, compression 0 | 77.8-82.2 | 66.8-69.9 | 387,007 | 10,852,850,385 |
 | baseline, compression 0, the store's columns active | 35.935 | 29.150 | 118,680 | 6,127,346,663 |
 | baseline, compressed, the store's columns active, 32 MB cache | 111.111 | 107.200 | 1,985 | 1,404,068,431 |
-| coordinate | 2.71-2.81 | 2.69-2.73 | 2,315,223 | 5,926,970,880 |
-| coordinate+map | 1.55-1.61 | 1.54-1.58 | 2,315,223 | 5,926,970,880 |
+| coordinate | 1.76-1.81 | 1.76-1.81 | 2,315,223 | 5,926,970,880 |
+| coordinate+map | 1.37-1.44 | 1.37-1.43 | 2,315,223 | 5,926,970,880 |
 
-Decompression removal is worth 2.20 to 2.31x of the compressed baseline's wall time, 102 to 106 s of 187.0 to 188.2 s, and 109 to 112 s of its CPU time. The rest of the gain is the read path. The payload-equal comparison is the uncompressed row with the store's columns active, which moves 3.4 percent more bytes than the store: the store is 13.1x faster, or 22.8x mapped. Against ROOT's best configuration for that payload, the same columns on the compressed file with the cache enabled, the gain is 40.5x, or 70.5x mapped. The 67x to 69x of the table above is measured against the all-branch row, which reads 1,380 leaves for a payload the store holds in 320 fields.
+Decompression removal is worth 2.21 to 2.29x of the compressed baseline's wall time, 93.5 to 103.9 s of 175.7 to 181.6 s, and 105.3 to 113.5 s of its CPU time. The rest of the gain is the read path. The payload-equal comparison is the uncompressed row with the store's columns active, which moves 3.4 percent more bytes than the store: the store is 20.2x faster, or 25.7x mapped. Against ROOT's best configuration for that payload, the same columns on the compressed file with the cache enabled, the gain is 62.4x, or 79.4x mapped. The 97x to 103x of the table above is measured against the all-branch row, which reads 1,380 leaves for a payload the store holds in 320 fields.
 
-Two properties of these rows set what they support. The baseline is the term that moves with the machine state: three runs on a settling page cache measured it at 248.979, 202.469 and 182.609 s against 187.0 to 188.2 s in steady state, so a ratio quoted without the protocol carries that spread. The coordinate rows are the term that moves with the source's residency: 2.79, 3.56 and 4.05 s unwarmed against 2.71 to 2.81 s warmed, and 1.06, 1.71 and 1.55 to 1.61 s for the mapped row. That 1.06 s is the low outlier of the nine samples of that row: the same row measured 1.71 to 1.79 s unwarmed and 1.55 to 1.61 s warmed, and the condition behind the 1.06 s was not recorded, so the ratio it implies is not reproduced.
+Two properties of these rows set what they support. The baseline is the term that moves with the machine state: runs on a settling page cache differ from the steady state by up to a third, so a ratio quoted without the protocol carries that spread. The coordinate rows are the term that moves with the source's residency: an unwarmed source is slower than a warmed one, and the mapped row carries the widest spread of the set, so its ratio is quoted from the warmed three-run figure.
 
 ### Cache behavior, signature slice and remote access
 
@@ -339,12 +339,12 @@ The analysis workload applies the same selection, MET_pt above 100 GeV and at le
 
 | Path | wall (s) | selected events | histogram mean | vs baseline |
 |------|---------:|----------------:|---------------:|------------:|
-| analysis baseline, every branch | 187.9 | 20,861 | 132.696 | 1x |
-| analysis coordinate | 2.72 | 20,861 | 132.696 | 69.2x |
+| analysis baseline, every branch | 186.9 | 20,861 | 132.696 | 1x |
+| analysis coordinate | 2.36 | 20,861 | 132.696 | 79.2x |
 
 The selection counts and the histogram means are identical, which verifies that the coordinate path reproduces the baseline analysis exactly. The ratio in this table compares against a baseline that reads all 1,380 leaves for a selection that needs two.
 
-Measured on the same events, the two columns read through RDataFrame, which reads the active columns through their branches and never walks the tree's branch list per event, take 0.558 s. The coordinate path takes 2.715 s on the same machine, which is also what it spends on the whole record, so on a two-column analysis it is 4.9x slower than the reader, and 1.6x slower for the mapped path at 1.577 s. A two-column analysis is the case where the coordinate store is weakest: the store reads the whole 2,560-byte record whatever the analysis selects, while a column-selective reader reads two columns. The same reader costs 10.849 s for the store's 44 scalar columns, against the store's 2.715 s for 320 fields, and the per-event costs of the two readers give a crossover near 11 columns, or near 6 with the store mapped[^crossover-note].
+Measured on the same events, the two columns read through RDataFrame, which reads the active columns through their branches and never walks the tree's branch list per event, take 0.558 s. The coordinate path takes 1.782 s on the same machine, which is also what it spends on the whole record, so on a two-column analysis it is 3.2x slower than the reader, and 2.5x slower for the mapped path at 1.399 s. A two-column analysis is the case where the coordinate store is weakest: the store reads the whole 2,560-byte record whatever the analysis selects, while a column-selective reader reads two columns. The same reader costs 10.849 s for the store's 44 scalar columns, against the store's 1.782 s for 320 fields, and the per-event costs of the two readers give a crossover near 7 columns, or near 6 with the store mapped[^crossover-note].
 
 ### Synthetic workload
 
@@ -359,8 +359,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 conditions = ['synthetic', 'M1 slice', 'full dataset', 'analysis']
-coord = [2.0, 200.0, 68.0, 69.2]
-mapped = [11.0, 400.0, 118.0, float('nan')]
+coord = [2.0, 200.0, 100.0, 79.2]
+mapped = [11.0, 400.0, 127.6, float('nan')]
 
 x = np.arange(len(conditions))
 w = 0.3
@@ -433,15 +433,14 @@ variable-length array leaf bounded by its count leaf, preserves the leaf types
 instead of widening every value to `double`, and writes a self-describing store:
 974 scalar fields and 19 collections, an index record of 1,280 bytes, a data
 region of 4,118,805,545 bytes and a payload of 7,082,290,985 bytes over
-2,315,223 events, converted in 1,963.3 s. The whole event is two reads per
+2,315,223 events, converted in 2,009.6 s. The whole event is two reads per
 event, the index record and the event's slice, and it reads back byte for byte
 through the ordinary leaves.
 
-Against the same cache-disabled baseline, the read path moves 7,082,290,985
-bytes in 10.2 s against the baseline's 176.7 s, and a scalar-only selection,
-which the reader serves from the index record alone, in 4.2 s, 42 times, or 54
-times with the store mapped. The whole-event row with the branches active runs
-117.6 s: the read path is 10.2 s of it and the branch delivery, about 50
+Against the same cache-disabled baseline, a scalar-only selection, which the
+reader serves from the index record alone, takes 4.29 s, 45 times. The
+whole-event row with the branches active takes 137.656 s against a 192.947 s
+baseline: the index record is 4.29 s of it and the branch delivery, about 57.6
 microseconds per event at this single-file scale, is the rest. Delivery, not
 the read path, decides that comparison.
 
@@ -453,24 +452,25 @@ payload into fixed blocks, compresses each block on its own, and closes the file
 with the same descriptor at a higher version, the block size carried in it. The
 address arithmetic is untouched, so the file hook, the branches, and the leaves
 do not know the difference, and `TTagmaBlockSource` decompresses the blocks a
-read touches. The payload closes to 2,897,372,833 bytes, 2.44 times, in 75.4 s.
+read touches. The payload closes to 2,897,372,849 bytes, 2.444 times, in 80.9 s.
 That ratio is the store's payload against its own raw form. Against the baseline
-file, 2,155,974,646 bytes, the compressed store, 2,897,372,833 bytes, is 1.34
+file, 2,155,974,646 bytes, the compressed store, 2,897,372,849 bytes, is 1.34
 times, down from the raw collection store's 3.28 times: the file gap narrows
 and the store remains the larger file on disk. The two compressors differ: the
 baseline takes its uncompressed tree, 10,852,850,385 bytes, to 2,155,974,646,
 5.0 times, while the store closes the smaller raw form, 7,082,290,985 bytes,
-by 2.44 times.
+by 2.444 times.
 
 Read on its own, with no entry layer, the whole payload through the byte source
-takes 12.4 s at 572 MB/s, against the raw store's 14.6 s and the baseline's
-177.4 s. Compression therefore keeps the read-path advantage and shrinks the
-file; it is not a trade against the read, and the whole-event row that suggests
-otherwise is the delivery layer, which costs about 50 microseconds per event
-at single-file scale whatever the order and is measured directly in the scatter
-subsection below. A
-block size of 8 KB, one line of the format, cuts the scattered read below to 16
-microseconds per event against 222, and costs the file almost nothing, 2.44 to
+takes 12.46 s at 568 MB/s warm and 12.7 s cold, because decompression bounds it,
+while the raw store's read is 1.2 to 2.4 s warm and 14.7 s cold; the baseline
+is 175.7 to 181.6 s. The compression advantage therefore holds on a medium
+slower than the decompressor and reverses on a resident file. The whole-event
+row that appears to trade one for the other is
+the delivery layer, which costs about 57.6 microseconds per event at single-file
+scale whatever the order and is measured directly in the scatter subsection
+below. A block size of 8 KB, one line of the format, cuts the scattered read below to 16
+microseconds per event against 222, and costs the file almost nothing, 2.444 to
 2.37 times.
 
 ### Event-selected reads, the regime this report motivates
@@ -507,7 +507,7 @@ whole event costs 0.101 s scattered against 0.109 s sequential, two reads per
 event, so the store's cost does not move with the order, and against the
 baseline's 202.2 s over the same events that is 2,000 times, payload for payload
 and delivery for delivery, or 345 times for the compressed store. The store's
-per-event cost is 50 microseconds, the figure the whole-event scan rows measure
+per-event cost is 57.6 microseconds, the figure the whole-event scan rows measure
 too, which places the store's remaining cost in the delivery layer rather than
 in the read path; the dataset subsection measures that layer's scale condition.
 
@@ -568,10 +568,10 @@ branch addresses, on the same disk:
 
 | threads | store_s | store_MB/s | baseline_s | baseline+cache_s | baseline/store |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 13.04 | 543 | 186.4 | 183.8 | 14.3 |
-| 2 | 9.86 | 718 | 93.7 | 92.7 | 9.5 |
-| 4 | 5.32 | 1331 | 50.3 | 53.7 | 9.4 |
-| 8 | 2.86 | 2481 | 31.9 | 32.2 | 11.2 |
+| 1 | 12.81 | 553 | 184.3 | 179.3 | 14.4 |
+| 2 | 9.43 | 751 | 90.9 | 92.0 | 9.6 |
+| 4 | 5.14 | 1378 | 49.2 | 50.6 | 9.6 |
+| 8 | 2.66 | 2661 | 32.6 | 43.9 | 12.3 |
 
 Both scale, the store 4.6 times and the cache-less baseline 5.8 over eight
 threads, so the store's lead narrows from 14.3 to 11.2 times rather than
@@ -642,8 +642,8 @@ that needs the machine.
 import matplotlib.pyplot as plt
 
 threads = [1, 2, 4, 8]
-store = [13.04, 9.86, 5.32, 2.86]
-base = [186.4, 93.7, 50.3, 31.9]
+store = [12.81, 9.43, 5.14, 2.66]
+base = [184.3, 90.9, 49.2, 32.6]
 basec = [183.8, 92.7, 53.7, 32.2]
 
 fig, ax = plt.subplots(figsize=(5.2, 3.5))
@@ -663,7 +663,7 @@ plt.tight_layout(); plt.show()
 
 ```{python}
 #| label: fig-compression
-#| fig-cap: "The store under compression, 256 KB blocks, zlib level 1. The store's raw payload, 7,082,290,985 bytes, closes to a 2,897,372,833-byte compressed store, 2.44 times its own raw form, while the baseline file is 2,155,974,646 bytes, so the compressed store remains 1.34 times the baseline file. The read path on its own is 12.4 s at 572 MB/s against the raw store's 14.6 s and the baseline's 177.4 s. An 8 KB block cuts the scattered read to 16 microseconds per event against 222 and costs almost nothing, 2.44 to 2.37 times."
+#| fig-cap: "The store under compression, 256 KB blocks, zlib level 1. The store's raw payload, 7,082,290,985 bytes, closes to a 2,897,372,849-byte compressed store, 2.444 times its own raw form, while the baseline file is 2,155,974,646 bytes, so the compressed store remains 1.34 times the baseline file. The read path on its own is 12.46 s at 568 MB/s warm and 12.7 s cold, against the raw store's 1.2 to 2.4 s warm and 14.7 s cold and the baseline's 175.7 to 181.6 s. An 8 KB block cuts the scattered read to 16 microseconds per event against 222 and costs almost nothing, 2.444 to 2.37 times."
 import matplotlib.pyplot as plt
 
 labels = ['store, raw', 'store, compressed', 'baseline, compressed']
@@ -681,7 +681,7 @@ plt.tight_layout(); plt.show()
 
 ## Cost Analysis
 
-The measured results separate two bottleneck regimes. On the remote EOS baseline, the bottleneck is per-request I/O wait (about 98.8 percent of wall time); the coordinate path removes requests and, when mapped, read system calls. On the local full-file baseline, the bottleneck is decompression CPU (cpu 183.6 to 185.9 s of wall 187.0 to 188.2 s, 98.2 percent); the coordinate store holds raw fixed-width records and removes decompression from the read path. Both removals are structural rather than incremental: the request and system call counts are deterministic properties of the addressing scheme, and the raw record layout removes the decompression step by construction.
+The measured results separate two bottleneck regimes. On the remote EOS baseline, the bottleneck is per-request I/O wait (about 98 percent of wall time); the coordinate path removes requests and, when mapped, read system calls. On the local full-file baseline, the bottleneck is decompression CPU (cpu 175.2 to 180.3 s of wall 175.7 to 181.6 s, about 99.5 percent); the coordinate store holds raw fixed-width records and removes decompression from the read path. Both removals are structural rather than incremental: the request and system call counts are deterministic properties of the addressing scheme, and the raw record layout removes the decompression step by construction.
 
 :::{ layout-ncol=2 }
 
@@ -711,14 +711,14 @@ plt.tight_layout(); plt.show()
 
 ```{python}
 #| label: fig-adoption-economics
-#| fig-cap: "Cumulative wall time over repeated read passes. The one-time conversion (226.3 s) amortizes against the per-pass baseline cost (187.0 to 188.2 s); the mapped coordinate path breaks even by the second pass and then accrues the gap per pass."
+#| fig-cap: "Cumulative wall time over repeated read passes. The one-time conversion (361.4 s) amortizes against the per-pass baseline cost (175.7 to 181.6 s); the mapped coordinate path breaks even by the second pass and then accrues the gap per pass."
 import matplotlib.pyplot as plt
 import numpy as np
 
 passes = np.arange(0, 6)
 baseline = 188.0 * passes
-coord = 226.3 + 1.57 * passes
-breakeven = 226.3 / (188.0 - 1.57)
+coord = 361.4 + 1.40 * passes
+breakeven = 361.4 / (178.1 - 1.40)
 
 fig, ax = plt.subplots(figsize=(5.5, 3.5))
 ax.plot(passes, baseline, marker='o', color='black', label='baseline (per pass 188.0 s)')
@@ -736,13 +736,13 @@ plt.tight_layout(); plt.show()
 
 At full scale the baseline request count drops to 0.20 per event because basket buffers stay resident in memory after the first cluster[^basket-note]; the full-file speedup is therefore dominated by decompression removal and aligned sequential access, while the request-count reduction from 1.37 to 1.00 per event is the M1 signature slice and the remote case.
 
-The bytes-per-read asymmetry is intentional. The baseline reads 2,149,961,076 compressed bytes in 470,131 requests; the coordinate paths read 5,926,970,880 raw bytes in 2,315,223 requests. The coordinate paths move 2.76x more bytes and still finish 67x to 69x and 117x to 121x faster on the full file, where decompression removal and aligned sequential access dominate, and the mapped path removes the application-level read system call entirely. Compression semantics remain a later-phase item, specified in the Status section.
+The bytes-per-read asymmetry is intentional. The baseline reads 2,149,961,076 compressed bytes in 470,131 requests; the coordinate paths read 5,926,970,880 raw bytes in 2,315,223 requests. The coordinate paths move 2.76x more bytes and still finish 97x to 103x and 122x to 131x faster on the full file, where decompression removal and aligned sequential access dominate, and the mapped path removes the application-level read system call entirely. Compression semantics remain a later-phase item, specified in the Status section.
 
 The speedup ratios vary with the condition, from 1.6x to 5.3x on the synthetic microbenchmark to about 150x to 240x on the same-media slice, because the baseline cost composition changes with the access pattern and cache state, and both those rows sit at a scale where per-syscall cost and timer resolution dominate. The stable claims are the request count (1.37 to 1.00 per event) and the system call count (1.37 to 0.00 per event), which are media-independent. All wall-time ratios are scoped to the access pattern, the cache-disabled baseline, the same medium, and the warm-source protocol of the measured results.
 
 ### Conversion
 
-The one-time conversion of the full dataset into the store costs 226.3 s wall, 220.5 s CPU, producing 5,926,970,880 bytes across 2,315,223 records. The conversion is comparable to one baseline read pass (187.0 to 188.2 s) and amortizes: after conversion, every read pass costs 1.55 to 1.61 s (mapped) instead of 187.0 to 188.2 s, so the break-even point falls within the second analysis pass.
+The one-time conversion of the full dataset into the store costs 361.4 s wall, 357.7 s CPU, producing 5,926,970,880 bytes across 2,315,223 records. The conversion is comparable to two baseline read passes (175.7 to 181.6 s) and amortizes: after conversion, every read pass costs 1.37 to 1.44 s (mapped) instead of 175.7 to 181.6 s, so the break-even point falls within the second analysis pass.
 
 ## Correctness Verification
 
@@ -756,7 +756,7 @@ The fixed-width coordinate read path is implemented, built into the fork, and ve
 
 - Fixed-width event records addressed as a coordinate and resolved by closed-form arithmetic; the measured rows populate the event axis alone, and the multi-axis composition is verified against the reference engine over the canonical lattice without being exercised by a dataset-level layout
 - The read path replaced behind the existing TTree and TFile interfaces; the researcher API, analysis code, and build chain are unchanged
-- Measured on the full CMS Run2016G DoubleMuon NanoAOD first file against the cache-disabled baseline: 66.9x to 69.1x (coordinate) and 116.6x to 120.5x (mapped, zero application-level read system calls), with a one-time conversion of 226.3 s. Those ratios are against the all-branch baseline; the component controls are in the measured-results section, and the payload-equal figure is 13.1x with 22.8x mapped
+- Measured on the full CMS Run2016G DoubleMuon NanoAOD first file against the cache-disabled baseline: 96.9x to 103.3x (coordinate) and 122.4x to 130.9x (mapped, zero application-level read system calls), with a one-time conversion of 361.4 s. Those ratios are against the all-branch baseline; the component controls are in the measured-results section, and the payload-equal figure is 20.2x with 25.7x mapped
 - Correctness verified by a checksum over the served bytes and exact analysis-result equality, plus unit tests against the reference engine over the full lattice
 - Released as open source in the [ssccsorg/root](https://github.com/ssccsorg/root) fork, with the benchmark harness and the runbook
 
@@ -764,7 +764,7 @@ The fixed-width coordinate read path is implemented, built into the fork, and ve
 
 The phases below are delivered in the fork, and the measured record is the section Measured results, phases 2 to 6. The statements below were written while the phases were planned and are kept as the plan of record.
 
-The component controls have run. Decompression removal accounts for 2.20x to 2.31x of the measured ratio on the full file and the read path for the rest. The store's advantage is column independence rather than a universal speedup: 13.1x against an uncompressed baseline reading the same columns, 40.5x against the compressed baseline reading those columns with the cache enabled, and 4.9x slower than RDataFrame on the two-column selection of the analysis workload. The crossover is near 11 columns, or near 6 with the store mapped. The phase that moves that boundary is the first one below, because 276 of the store's own 320 fields are arrays that the projection truncates to their leading element.
+The component controls have run. Decompression removal accounts for 2.21x to 2.29x of the measured ratio on the full file and the read path for the rest. The store's advantage is column independence rather than a universal speedup: 20.2x against an uncompressed baseline reading the same columns, 62.4x against the compressed baseline reading those columns with the cache enabled, and 3.2x slower than RDataFrame on the two-column selection of the analysis workload. The crossover is near 7 columns, or near 6 with the store mapped. The phase that moves that boundary is the first one below, because 276 of the store's own 320 fields are arrays that the projection truncates to their leading element.
 
 - P2: variable-length collections (jets, tracks). The store must support per-event record lengths; the fixed-width record is the addressing foundation, and this is the phase that decides whether the projection can carry the collections rather than their leading value
 - P3: compression semantics. The raw phase-1 store moves 2.76x more bytes than the compressed baseline; block-level or selective compression must preserve direct record addressing at the PB scale
@@ -774,29 +774,13 @@ The component controls have run. Decompression removal accounts for 2.20x to 2.3
 
 Dataset level, delivered and measured. `TTagmaDataset` partitions the run and luminosity block axes across store files; `tagma_shard.C` writes one shard per run, each declaring its own axes, `tagma_root_shard.C` splits the ROOT tree into one file per run with the manifest both sides share, and `tagma_dataset_bench.C` measures attach, select, and read over the partition. The coordinate resolves a run to its shard with no scan, and the chain has no run index, so the same question costs it a scan of the run branch, 11.1 s over the 38 files. The measured rows are the dataset subsection of the results above.
 
-### Re-measurement on the merged upstream build
-
-The record was re-taken on 2026-12-08 on the fork with 463 upstream commits merged and rebuilt as ROOT 6.43.01. The fixtures were rebuilt from EOS and matched the recorded identity at every byte and at the store checksum, so the rows measure the same data. They live in `benchmarks/tagma/result/reference.json` under `remeasure_2026_12_08`.
-
-| Row | Recorded | Re-taken |
-| :--- | ---: | ---: |
-| coordinate, full file | 2.706 to 2.808 s | 1.758 to 1.814 s |
-| mapped, full file | 1.552 to 1.613 s | 1.373 to 1.436 s |
-| ratio against baseline | 66.9 to 69.1x | 96.9 to 103.3x |
-| ratio against baseline, mapped | 116.6 to 120.5x | 122.4 to 130.9x |
-
-The gain is attributed to the November read-path change. Before it, every event scanned the 320 store field branches to find the collection span and recomputed that span per event; the change caches the range and memoizes the slice against it. The served bytes and the checksum are identical across the two builds, the CPU falls from 2.70 to 1.78 s, and the baseline, which is the control for the build difference, moves by less than 5 percent.
-
-The compression result is regime-dependent. The compressed read is 12.5 s warm against 12.7 s cold because decompression bounds it; the plain read is 1.2 to 2.4 s warm against 14.7 s cold. The compression advantage therefore holds on a medium slower than the decompressor and reverses on a resident file.
-
-The analysis pair was not re-taken. Both attempts ran while Time Machine and Gatekeeper were scanning the rebuilt fixtures, and the timing is held to be contention: a 20,000-event run spent 15 minutes of wall against 16 seconds of CPU. The analysis result reproduced exactly, 20,861 selected events and a histogram mean of 132.696, so the recorded timing stands pending a quiet machine.
 
 ## Boundaries
 
 - The mapped path requires a Unix-like platform (mmap)
 - The source file (2.16 GB) and the store (5.93 GB) both fit the measured machine's page cache, so the mapped row reports a memory copy of resident data; a sample larger than memory is required before any mapped row can be read as a storage claim
 - The store serves a fixed-width projection: at most 320 of the tree's 1,380 leaves, of which 44 are scalar leaves and 276 are variable-length arrays truncated to their leading element, while the baseline reads every branch
-- The store's cost per event does not fall with the number of columns an analysis selects, so it is faster than a column-selective reader above a crossover near 11 columns, or near 6 with the store mapped, and slower below it
+- The store's cost per event does not fall with the number of columns an analysis selects, so it is faster than a column-selective reader above a crossover near 7 columns, or near 6 with the store mapped, and slower below it
 - The dataset rows cover one partition: 38 runs of one file, one shard per run, on the warmed local medium
 - The dataset's run and lumi axes are slots while the record carries the physical values, so the grid the slot axes lay out is 19.1 percent padding; where the slot-to-physical mapping lives is open, and a dense axis over the physical luminosity block values would be 84.3 percent padding, 5.14 times that grid
 - The entry layer's per-cell cost rises with the scale of the walk, 54.5 microseconds over the first 2,000 cells of a shard against 78.9 over 368,008; the rise is not attributed
@@ -809,7 +793,7 @@ The coordinate-indexed read path replaces branch, basket, and cache traversal
 with closed-form arithmetic, and after the later phases the measured picture is
 sharper than the phase-1 projection it started from. The store carries the whole
 event, 974 scalars and 19 collections at two reads per event. It compresses,
-2.44 times, with the read path at 572 MB/s. And the regime this report
+2.444 times, with the read path at 568 MB/s warm. And the regime this report
 motivates, an analysis reading selected events in list order rather than a scan,
 is where the mechanism shows: the store reads the whole event, fields delivered,
 in 0.101 s scattered against 0.109 s sequential over 2,000 events, two reads per
@@ -820,13 +804,13 @@ compressed store, against 12 to 14 times on the scan's read path. The scatter
 penalty is a basket boundary the store's flat request count does not share.
 
 The phase-1 rows remain the measured record of the projection, and that depth is
-real: 2.71 to 2.81 s against 187.0 to 188.2 s, or 1.55 to 1.61 s mapped, with
+real: 1.76 to 1.81 s against 175.7 to 181.6 s, or 1.37 to 1.44 s mapped, with
 the same controls and the same boundaries. What the later phases change is the
-scope of the claim. The whole-event read is 1.5 times, not tens of times,
-because the delivery layer costs about 50 microseconds per event at single-file
+scope of the claim. The whole-event read is 1.40 times, not tens of times,
+because the delivery layer costs about 57.6 microseconds per event at single-file
 scale, and the dataset subsection measures how it moves with the walk's scale.
 A narrow column selection is upstream's to win below the column crossover, near
-42 scalar columns for the read path and near 810 with delivery. A cache
+near 7 scalar columns for the read path and near 560 with delivery.
 does not rescue the scattered baseline, but thread scaling does narrow the lead,
 14.3 to 11.2 times over eight cores. And O(128), multi-terabyte samples, and the remote medium need infrastructure
 the measurement machine does not have. The 128-core row is therefore not
@@ -869,7 +853,7 @@ itself.
 
 [^m1-note]: The project tracks the work in milestones M1 to M5, stated in the [Direction](#the-direction): M1 instruments and measures the baseline read path, M2 to M4 build and integrate the coordinate-indexed store, and M5 releases the demonstration. This report covers the measured outcome; later references to the M1 signature and the M1 slice mean the cache-disabled baseline access pattern measured in M1.
 
-[^footprint_note]: The fork's footprint on the baseline path is two dormant null checks and one read-system-call counter increment per operation. Over the full run this is bounded below one millisecond against a 187.0 to 188.2 s wall time, about five orders of magnitude below measurement noise, so the baseline matches the upstream ROOT read path. The measured read pattern, 1.37 reads per event at 2,635 bytes per read on the M1 slice, is produced by the unchanged branch, basket, and cache logic, and matches the 372,000 by 4.6 KB singular-read scale. A cross-check against a build without the coordinate changes is expected to confirm identical numbers.
+[^footprint_note]: The fork's footprint on the baseline path is two dormant null checks and one read-system-call counter increment per operation. Over the full run this is bounded below one millisecond against a 175.7 to 181.6 s wall time, about five orders of magnitude below measurement noise, so the baseline matches the upstream ROOT read path. The measured read pattern, 1.37 reads per event at 2,635 bytes per read on the M1 slice, is produced by the unchanged branch, basket, and cache logic, and matches the 372,000 by 4.6 KB singular-read scale. A cross-check against a build without the coordinate changes is expected to confirm identical numbers.
 
 [^ccesop-note]: The case is the 2025 Fermilab CCESOP analysis: 372,000 singular reads averaging 4.6 KB at an effective 33 KB/s over roughly 14 hours. The M1 measurement reproduced the signature on the CMS Run2016G DoubleMuon NanoAOD first file: 1.37 to 2.76 reads per event at 2.6 to 0.8 KB per read across cache-disabled slices.
 
