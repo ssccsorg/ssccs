@@ -11,7 +11,8 @@ metadata-files:
   - ../../../_include/author.founder.yml
 colorlinks: true
 format:
-  html: {}
+  html:
+    fig-format: svg
   pdf:
     pdf-engine: xelatex
     geometry:
@@ -69,13 +70,13 @@ format:
 title_meta_items = {
     "pdf": [
         {"title": "Code", "link": "https://github.com/ssccsorg/root", "content": "ROOT fork", "icon": "bi bi-link"},
-        {"title": "Code", "link": "https://github.com/ssccsorg/root/blob/master/benchmarks/tagma/tagma_bench.C", "content": "Benchmark", "icon": "bi bi-link"},
+        {"title": "Benchmarks", "link": "https://github.com/ssccsorg/root/blob/master/benchmarks/tagma/tagma_bench.C", "content": "tagma_bench.C", "icon": "bi bi-bar-chart"},
 
         {"title": "Whitepapers", "link": "https://docs.ssccs.org/projects/syntagma/tagma/index.pdf", "content": "Tagma", "icon": "bi bi-link"},
     ],
     "html": [
         {"title": "Code", "link": "https://github.com/ssccsorg/root", "content": "ROOT fork", "icon": "bi bi-link"},
-        {"title": "Code", "link": "https://github.com/ssccsorg/root/blob/master/benchmarks/tagma/tagma_bench.C", "content": "Benchmark", "icon": "bi bi-link"},
+        {"title": "Benchmarks", "link": "https://github.com/ssccsorg/root/blob/master/benchmarks/tagma/tagma_bench.C", "content": "tagma_bench.C", "icon": "bi bi-bar-chart"},
 
         {"title": "Code", "link": "https://github.com/ssccsorg/syntagma/tree/main/sw/cpp", "content": "synTagma C++", "icon": "bi bi-link"},
 
@@ -574,13 +575,16 @@ branch addresses, on the same disk:
 | 4 | 5.14 | 1378 | 49.2 | 50.6 | 9.6 |
 | 8 | 2.66 | 2661 | 32.6 | 43.9 | 12.3 |
 
-Both scale, the store 4.6 times and the cache-less baseline 5.8 over eight
-threads, so the store's lead narrows from 14.3 to 11.2 times rather than
+Both scale, the store 4.81 times and the cache-less baseline 5.65 over eight
+threads, so the store's lead narrows from 14.4 to 12.3 times rather than
 widening: the store is bandwidth bound and the baseline I/O bound. The cache
-neither helps nor hurts, because each worker reads a contiguous range and the
-cache is redundant under sequential access, so the concern that threads degrade
-a shared cache is not reproduced here; a shared cache or a scattered, remote
-pattern would be needed, and that pairing is open. The machine has ten cores, so the row ends at eight, and the 128-core
+stays within three percent of the cache-less row at one through four threads,
+where each worker reads a contiguous range and the cache is redundant under
+sequential access, and the 8-thread cell is the one departure, 43.9 s against
+32.6 s, a single run whose condition the record does not establish. The concern
+that threads degrade a shared cache is therefore not reproduced here; a shared
+cache or a scattered, remote pattern would be needed, and that pairing is open.
+The machine has ten cores, so the row ends at eight, and the 128-core
 measurement itself needs a larger system and is not taken.
 
 :::{ layout-ncol=2 }
@@ -639,7 +643,7 @@ that needs the machine.
 
 ```{python}
 #| label: fig-threads
-#| fig-cap: "Thread scaling, the store against the baseline, every worker with its own file object and a disjoint range. Both scale, the store 4.6 times and the cache-less baseline 5.8 over eight cores, so the lead narrows from 14.3 to 11.2 times; the cache neither helps nor hurts."
+#| fig-cap: "Thread scaling, the store against the baseline, every worker with its own file object and a disjoint range. Both scale, the store 4.81 times and the cache-less baseline 5.65 over eight cores, so the lead narrows from 14.4 to 12.3 times; the cache stays within three percent of the cache-less row at one through four threads and departs at eight, 43.9 s against 32.6 s, a single run whose condition is not established."
 import matplotlib.pyplot as plt
 
 threads = [1, 2, 4, 8]
@@ -664,7 +668,7 @@ plt.tight_layout(); plt.show()
 
 ```{python}
 #| label: fig-compression
-#| fig-cap: "The store under compression, 256 KB blocks, zlib level 1. The store's raw payload, 7,082,290,985 bytes, closes to a 2,897,372,849-byte compressed store, 2.444 times its own raw form, while the baseline file is 2,155,974,646 bytes, so the compressed store remains 1.34 times the baseline file. The read path on its own is 12.46 s at 568 MB/s warm and 12.7 s cold, against the raw store's 1.2 to 2.4 s warm and 14.7 s cold and the baseline's 175.7 to 181.6 s. An 8 KB block cuts the scattered read to 16 microseconds per event against 222 and costs almost nothing, 2.444 to 2.37 times."
+#| fig-cap: "The store under compression, 256 KB blocks, zlib level 1. The store's raw payload, 7,082,290,985 bytes, closes to a 2,897,372,849-byte compressed store, 2.444 times its own raw form, while the baseline file is 2,155,974,646 bytes, so the compressed store remains 1.34 times the baseline file. The read path on its own is 12.46 s at 568 MB/s warm and 12.7 s cold, against the raw store's 1.2 to 2.4 s warm and 14.7 s cold and the baseline's 175.7 to 181.6 s. An 8 KB block moves the index-record scattered read from 222 to 16 microseconds per event and costs almost nothing, 2.444 to 2.37 times."
 import matplotlib.pyplot as plt
 
 labels = ['store, raw', 'store, compressed', 'baseline, compressed']
@@ -811,9 +815,9 @@ scope of the claim. The whole-event read is 1.40 times, not tens of times,
 because the delivery layer costs about 57.6 microseconds per event at single-file
 scale, and the dataset subsection measures how it moves with the walk's scale.
 A narrow column selection is upstream's to win below the column crossover, near
-near 7 scalar columns for the read path and near 560 with delivery.
-does not rescue the scattered baseline, but thread scaling does narrow the lead,
-14.3 to 11.2 times over eight cores. And O(128), multi-terabyte samples, and the remote medium need infrastructure
+7 scalar columns for the read path and near 560 with delivery. A cache does not
+rescue the scattered baseline, but thread scaling does narrow the lead, 14.4 to
+12.3 times over eight cores. And O(128), multi-terabyte samples, and the remote medium need infrastructure
 the measurement machine does not have. The 128-core row is therefore not
 measured, but it is predicted and not guessed: the per-event request count is
 media-independent and settled at the scale measured, one or two for the store
