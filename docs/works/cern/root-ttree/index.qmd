@@ -774,6 +774,23 @@ The component controls have run. Decompression removal accounts for 2.20x to 2.3
 
 Dataset level, delivered and measured. `TTagmaDataset` partitions the run and luminosity block axes across store files; `tagma_shard.C` writes one shard per run, each declaring its own axes, `tagma_root_shard.C` splits the ROOT tree into one file per run with the manifest both sides share, and `tagma_dataset_bench.C` measures attach, select, and read over the partition. The coordinate resolves a run to its shard with no scan, and the chain has no run index, so the same question costs it a scan of the run branch, 11.1 s over the 38 files. The measured rows are the dataset subsection of the results above.
 
+### Re-measurement on the merged upstream build
+
+The record was re-taken on 2026-12-08 on the fork with 463 upstream commits merged and rebuilt as ROOT 6.43.01. The fixtures were rebuilt from EOS and matched the recorded identity at every byte and at the store checksum, so the rows measure the same data. They live in `benchmarks/tagma/result/reference.json` under `remeasure_2026_12_08`.
+
+| Row | Recorded | Re-taken |
+| :--- | ---: | ---: |
+| coordinate, full file | 2.706 to 2.808 s | 1.758 to 1.814 s |
+| mapped, full file | 1.552 to 1.613 s | 1.373 to 1.436 s |
+| ratio against baseline | 66.9 to 69.1x | 96.9 to 103.3x |
+| ratio against baseline, mapped | 116.6 to 120.5x | 122.4 to 130.9x |
+
+The gain is attributed to the November read-path change. Before it, every event scanned the 320 store field branches to find the collection span and recomputed that span per event; the change caches the range and memoizes the slice against it. The served bytes and the checksum are identical across the two builds, the CPU falls from 2.70 to 1.78 s, and the baseline, which is the control for the build difference, moves by less than 5 percent.
+
+The compression result is regime-dependent. The compressed read is 12.5 s warm against 12.7 s cold because decompression bounds it; the plain read is 1.2 to 2.4 s warm against 14.7 s cold. The compression advantage therefore holds on a medium slower than the decompressor and reverses on a resident file.
+
+The analysis pair was not re-taken. Both attempts ran while Time Machine and Gatekeeper were scanning the rebuilt fixtures, and the timing is held to be contention: a 20,000-event run spent 15 minutes of wall against 16 seconds of CPU. The analysis result reproduced exactly, 20,861 selected events and a histogram mean of 132.696, so the recorded timing stands pending a quiet machine.
+
 ## Boundaries
 
 - The mapped path requires a Unix-like platform (mmap)
