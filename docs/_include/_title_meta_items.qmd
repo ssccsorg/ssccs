@@ -337,6 +337,19 @@ display(HTML(html_output))
 
 from IPython.display import Latex, display
 
+# The grid writes title and content into text mode, where these characters are
+# syntax rather than text.
+_LATEX_TEXT = {
+    "\\": r"\textbackslash{}",
+    "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#",
+    "_": r"\_", "{": r"\{", "}": r"\}",
+    "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
+}
+
+
+def _tex(value: str) -> str:
+    return "".join(_LATEX_TEXT.get(ch, ch) for ch in value)
+
 items = title_meta_items['pdf']
 if items:
     latex_lines = []
@@ -350,7 +363,7 @@ if items:
         for j in range(4):
             if i + j < len(items):
                 item = items[i + j]
-                cell = r'{\large ' + item['title'] + r'}\newline{\normalsize \texttt{\href{' + item['link'] + '}{' + item['content'] + '}}}'
+                cell = r'{\large ' + _tex(item['title']) + r'}\newline{\normalsize \texttt{\href{' + item['link'] + '}{' + _tex(item['content']) + '}}}'
             else:
                 cell = ''
             row_cells.append(cell)
