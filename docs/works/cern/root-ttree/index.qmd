@@ -107,11 +107,11 @@ reads per event, and it compresses, 2.444 times, with the read path at 568 MB/s 
 The result that bears most on the signature this report opens with is the access
 pattern itself: the phase-1 rows above are all scans, while the production
 signature is an analysis reading selected events in list order. Read that way,
-over 2,000 events, the baseline pays 683 requests per event and 202.2 s, while
+over 2,000 events, the baseline pays 683 requests per event and 204.0 s, while
 the store reading the whole event, index record and slice with the fields
-delivered, pays two reads per event and 0.101 s, so the coordinate path wins
-there by 2,000 times rather than by tens; the block-compressed store is at 345
-times. The store's per-event cost does not move with the order, and the penalty
+delivered, pays two reads per event and 0.108 s, so the coordinate path wins
+there by about 1,890 times rather than by tens; the block-compressed store is at
+about 360 times. The store's per-event cost does not move with the order, and the penalty
 behind the baseline's number is a basket boundary rather than a slope. The
 coordinate also reaches a dataset rather than one file: one shard per run, 38
 runs, a run resolved by arithmetic against the chain's run-branch scan of 11.1
@@ -132,7 +132,7 @@ The production case in the 2025 Fermilab CCESOP analysis is an analysis over a C
 
 The structural origin is the TTree columnar layout. A NanoAOD event is split across thousands of branches, about 153 data products over 8,190 branches in the configuration[^scatter-note], so one logical event scatters across many basket buffers. Reading one event issues many small reads; each carries a system call, a page cache lookup, and often a context switch. Multithreaded runs calling `GetEntry` out of order invalidate the TTreeCache and collapse vector reads into singular reads; beyond 100,000 clusters the cache degrades from 7 seconds to over an hour.
 
-The baseline measurement, milestone M1 of the development plan[^m1-note], reproduces the singular-read signature on the real dataset. With the TTreeCache disabled, the first 2,000 events read at 1.37 reads per event, 2,635 bytes per read, and the remote EOS run spends about 98.8 percent of wall time in I/O wait, with CPU below 2.5 percent. Decompression capacity headroom was measured at 18 to 44x across access patterns[^decomp-note]; the bottleneck is per-request I/O wait.
+The baseline measurement, milestone M1 of the development plan[^m1-note], reproduces the singular-read signature on the real dataset. With the TTreeCache disabled, the first 2,000 events read at 1.37 reads per event, 2,635 bytes per read, and the remote EOS run spends about 98 percent of wall time in I/O wait, with CPU between 1.8 and 2.6 percent. Decompression capacity headroom was measured at 18 to 44x across access patterns[^decomp-note]; the bottleneck is per-request I/O wait.
 
 A first-order cost model separates the terms per read request:
 
@@ -259,7 +259,7 @@ The reported metrics are wall and CPU time, request count, coordinate-served cou
 
 ```{python}
 #| label: fig-wall-full
-#| fig-cap: "Full-dataset wall time, same medium, log scale, the median of three warmed runs for the projection and one run for the collections. The baseline reads the compressed file through the ordinary path; the coordinate rows read the raw store, the projection at 2,560 bytes and the collections at 1,280. The collection bars are the index-only read and the whole event, both re-taken on the merged build."
+#| fig-cap: "Full-dataset wall time, same medium, log scale, the median of three warmed runs for the projection and one run for the collections. The baseline reads the compressed file through the ordinary path; the coordinate rows read the raw store, the projection at 2,560 bytes and the collections at 1,280. The collection bars are the index-only read and the whole event."
 import matplotlib.pyplot as plt
 
 labels = ['baseline', 'coordinate\nprojection', 'coordinate+map\nprojection',
@@ -491,25 +491,26 @@ entries, and the gate passed with no mismatch.
 | :--- | :--- | ---: | ---: | ---: |
 | sequential | store mapped | 0.003 | 2,000 | 1.00 |
 | sequential | store block | 0.005 | 2,000 | 1.00 |
-| sequential | store entry | 0.109 | 4,000 | 2.00 |
-| sequential | store block entry | 0.182 | 4,000 | 2.00 |
-| sequential | baseline | 0.453 | 7 | 0.004 |
+| sequential | store entry | 0.107 | 4,000 | 2.00 |
+| sequential | store block entry | 0.185 | 4,000 | 2.00 |
+| sequential | baseline | 0.445 | 7 | 0.004 |
 | sequential | baseline+cache | 0.468 | 16 | 0.008 |
 | scattered | store mapped | 0.000 | 2,000 | 1.00 |
-| scattered | store block | 0.031 | 2,000 | 1.00 |
-| scattered | store entry | 0.101 | 4,000 | 2.00 |
-| scattered | store block entry | 0.586 | 4,000 | 2.00 |
-| scattered | baseline | 202.209 | 1,365,153 | 682.6 |
-| scattered | baseline+cache | 204.010 | 16 | 0.008 |
+| scattered | store block | 0.030 | 2,000 | 1.00 |
+| scattered | store entry | 0.108 | 4,000 | 2.00 |
+| scattered | store block entry | 0.569 | 4,000 | 2.00 |
+| scattered | baseline | 203.994 | 1,365,153 | 682.6 |
+| scattered | baseline+cache | 200.005 | 16 | 0.008 |
 
 The entry rows settle the claim at the layer the baseline reads at: reading the
-whole event costs 0.101 s scattered against 0.109 s sequential, two reads per
+whole event costs 0.108 s scattered against 0.107 s sequential, two reads per
 event, so the store's cost does not move with the order, and against the
-baseline's 202.2 s over the same events that is 2,000 times, payload for payload
-and delivery for delivery, or 345 times for the compressed store. The store's
-per-event cost is 57.6 microseconds, the figure the whole-event scan rows measure
-too, which places the store's remaining cost in the delivery layer rather than
-in the read path; the dataset subsection measures that layer's scale condition.
+baseline's 204.0 s over the same events that is about 1,890 times, payload for
+payload and delivery for delivery, or about 360 times for the compressed store.
+The store's per-event cost is 54 microseconds here, against 57.6 for the
+whole-event scan rows, which places the store's remaining cost in the delivery
+layer rather than in the read path; the dataset subsection measures that layer's
+scale condition.
 
 The scatter penalty is a basket boundary, not a slope. The first basket of the
 measured file covers entries 0 to 999, and a scattered list inside it reads like
@@ -519,7 +520,7 @@ jump between baskets invalidates the current basket of each of the 1,380
 branches. The store's count is flat across that threshold.
 
 The cache is not the answer under scatter. A 64 MB `TTreeCache` collapses the
-read calls to 16 and leaves the time where it was, 204.0 s against 202.2, so the
+read calls to 16 and leaves the time where it was, 200.0 s against 204.0, so the
 scattered cost is the traversal and the decode of every event, and a cache
 cannot hold the working set. The store removes that cost by addressing.
 
@@ -586,7 +587,7 @@ measurement itself needs a larger system and is not taken.
 
 ```{python}
 #| label: fig-scatter
-#| fig-cap: "Event-selected reads, 2,000 events, same medium, requests per event. The store answers each event in one or two requests whatever the order; the baseline pays 683 requests per event when the order is scattered against 0.004 requests per event when it is a scan, and a 64 MB cache collapses its calls to 0.008 requests per event without moving its time, 204.0 s against 202.2."
+#| fig-cap: "Event-selected reads, 2,000 events, same medium, requests per event. The store answers each event in one or two requests whatever the order; the baseline pays 683 requests per event when the order is scattered against 0.004 requests per event when it is a scan, and a 64 MB cache collapses its calls to 0.008 requests per event without moving its time, 200.0 s against 204.0."
 import matplotlib.pyplot as plt
 
 labels = ['baseline\nscan', 'baseline\nscattered', 'baseline+cache\nscattered', 'store\nany order']
@@ -604,11 +605,11 @@ plt.tight_layout(); plt.show()
 
 ```{python}
 #| label: fig-scatter-wall
-#| fig-cap: "The same events by wall time, log scale. The baseline runs 202.2 s scattered against 0.453 s over a scan, the cache leaves it at 204.0 s, and the store reads the whole event in 0.101 s, 0.586 s through the block source, against 0.003 s for the index record alone."
+#| fig-cap: "The same events by wall time, log scale. The baseline runs 204.0 s scattered against 0.445 s over a scan, the cache leaves it at 200.0 s, and the store reads the whole event in 0.108 s, 0.569 s through the block source, against 0.003 s for the index record alone."
 import matplotlib.pyplot as plt
 
 labels = ['baseline\nscan', 'baseline\nscattered', 'baseline+cache', 'store entry\nscattered', 'store block\nentry']
-wall = [0.453, 202.209, 204.010, 0.101, 0.586]
+wall = [0.445, 203.994, 200.005, 0.108, 0.569]
 fig, ax = plt.subplots(figsize=(5.2, 3.5))
 bars = ax.bar(labels, wall, color='white', edgecolor='black', linewidth=0.8,
               hatch=['', '//', 'xx', '..', '++'])
@@ -644,7 +645,7 @@ import matplotlib.pyplot as plt
 threads = [1, 2, 4, 8]
 store = [12.81, 9.43, 5.14, 2.66]
 base = [184.3, 90.9, 49.2, 32.6]
-basec = [183.8, 92.7, 53.7, 32.2]
+basec = [179.3, 92.0, 50.6, 43.9]
 
 fig, ax = plt.subplots(figsize=(5.2, 3.5))
 ax.plot(threads, store, 'o-', color='black', label='store')
@@ -691,8 +692,8 @@ The measured results separate two bottleneck regimes. On the remote EOS baseline
 import matplotlib.pyplot as plt
 
 conditions = ['remote\nbaseline', 'local\nbaseline', 'coordinate', 'coordinate+map']
-io_wait = [98.8, 1.8, 0.6, 0.8]
-cpu = [1.2, 98.2, 99.4, 99.2]
+io_wait = [98.0, 0.5, 0.0, 1.2]
+cpu = [2.0, 99.5, 100.0, 98.8]
 
 fig, ax = plt.subplots(figsize=(5.5, 3.5))
 ax.bar(conditions, io_wait, color='white', edgecolor='black', linewidth=0.8, label='I/O wait')
@@ -716,12 +717,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 passes = np.arange(0, 6)
-baseline = 188.0 * passes
+baseline = 178.1 * passes
 coord = 361.4 + 1.40 * passes
 breakeven = 361.4 / (178.1 - 1.40)
 
 fig, ax = plt.subplots(figsize=(5.5, 3.5))
-ax.plot(passes, baseline, marker='o', color='black', label='baseline (per pass 188.0 s)')
+ax.plot(passes, baseline, marker='o', color='black', label='baseline (per pass 178.1 s)')
 ax.plot(passes, coord, marker='s', color='black', linestyle='--', label='conversion + coordinate+map (per pass 1.57 s)')
 ax.axvline(breakeven, color='gray', linestyle=':', alpha=0.6)
 ax.text(breakeven + 0.05, 420, 'break-even', fontsize=8, color='gray')
@@ -796,10 +797,10 @@ event, 974 scalars and 19 collections at two reads per event. It compresses,
 2.444 times, with the read path at 568 MB/s warm. And the regime this report
 motivates, an analysis reading selected events in list order rather than a scan,
 is where the mechanism shows: the store reads the whole event, fields delivered,
-in 0.101 s scattered against 0.109 s sequential over 2,000 events, two reads per
-event, while the baseline pays 683 requests per event and 202.2 s in the
-scattered order against 0.004 requests and 0.453 s over a scan. That is 2,000
-times, payload for payload and delivery for delivery, or 345 times for the
+in 0.108 s scattered against 0.107 s sequential over 2,000 events, two reads per
+event, while the baseline pays 683 requests per event and 204.0 s in the
+scattered order against 0.004 requests and 0.445 s over a scan. That is about
+1,890 times, payload for payload and delivery for delivery, or about 360 times for the
 compressed store, against 12 to 14 times on the scan's read path. The scatter
 penalty is a basket boundary the store's flat request count does not share.
 
