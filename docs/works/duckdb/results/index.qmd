@@ -1,0 +1,100 @@
+---
+title: "Results"
+subtitle: "What the DuckDB work establishes for coordinate addressing"
+date: 2026-12
+date-format: "MMMM, YYYY"
+metadata-files:
+  - ../../../_include/format.html.yml
+  - ../../../_include/author.founder.yml
+colorlinks: true
+format:
+  html: {}
+---
+
+```{python}
+#| include: false
+#| context: local
+title_meta_items = {
+    "html": [
+        {"title": "Work", "link": "/works/duckdb/", "content": "Coordinate Lattice", "icon": "bi bi-link"},
+        {"title": "Plan", "link": "/works/duckdb/lattice/", "content": "Development Plan", "icon": "bi bi-link"},
+        {"title": "Code", "link": "https://github.com/ssccsorg/duckdb", "content": "Fork", "icon": "bi bi-link"},
+    ],
+}
+```
+
+{{< include ../../../_include/_title_meta_items.qmd >}}
+
+## What was measured
+
+Three measurements on DuckDB, release build. They answer different questions and are not one result.
+
+| Measurement | Result |
+| :--- | :--- |
+| Point-query cost across table sizes | 0.311 to 0.362 ms, flat from 9.9M to 600M rows |
+| The same query without the lattice | 0.479 ms at 9.9M, 4.106 ms at 600M (1.54x to 11.3x) |
+| A wide result of 710,649 rows | 508 ms through the table function, 15 ms through the scan |
+| Cold cache, point query at 600M | 27 ms scan, 10 ms lattice (2.7x against 16x warm) |
+
+The baseline in every case is a zonemap-pruned scan on the same sorted table, not a full scan.
+
+## The addressing law holds
+
+The point-query figure is the direct test of the stack's claim: the cost of addressing a coordinate does not depend on how much data shares the space. At 600M rows the lattice stays inside the same tenth of a millisecond as at 9.9M.
+
+What the scan pays is a traversal whose size is set by the physical partition count. DuckDB evaluates a zonemap for every row group, 81 of them at 9.9M rows and 4,876 at 600M, at roughly 0.76 microseconds each. The closed form removes that traversal and changes nothing else in the read path.
+
+For syntagma the useful statement is narrower than "coordinate addressing is faster". The measured advantage is the elimination of per-partition bookkeeping, and its size is the partition count times the bookkeeping cost.
+
+## The win is traversal, not bytes
+
+Cold cache draws the boundary. With the page cache purged, the same point query measures 27 ms for the scan and 10 ms for the lattice, 2.7x rather than 16x warm. The pruned scan reads about 20 MB of row-group metadata and the residual groups, and the lattice pays a fixed 9 to 10 ms of cold start that does not shrink with the table.
+
+The stack should describe itself this way. A coordinate mapping removes per-partition bookkeeping. It does not reduce bytes read, so an I/O claim needs a workload where the scan reads the whole file, which a sorted layout is designed to prevent.
+
+## The layout is the contract
+
+The prototype ran over a table rewritten in lattice order, addressed by an extension table function. The engine's planner took no part in the decision: it did not know the table was ordered, and it could not choose the address.
+
+That is the structural finding. A coordinate mapping is a property of the layout, and the primitive has no way to enter an engine that owns the layout. Without a declaration the host can honour, every call goes through a wrapper, and the wrapper becomes the measured path rather than the mapping.
+
+## Emission is part of the primitive
+
+The wide result is 34x slower through the table function than through the scan, 508 ms against 15 ms, for the same rows and the same addressing. The cost is who produces the rows. A table function emits through a slower path than the engine's own scan.
+
+An access path that cannot emit rows at the native rate is confined to point lookups. The syntagma upgrade list already names vectorized row emission and a parallel odometer; the DuckDB result prices that gap in a mainstream engine rather than in a synthetic harness.
+
+## A set operation pays only when the removed work dominates
+
+The multi-filter work is not coordinate addressing, and it is not evidence for it. It tested the same assumption in another form: that removing row traversal pays. The operation intersects the row-ID sets of two single-column indexes.
+
+| Case | Scan path | Intersection path |
+| :--- | ---: | ---: |
+| Two equality filters that narrow | 0.796 ms | 0.470 ms |
+| A range filter broader than the candidate set | 0.797 ms | 0.796 ms |
+| Two broad ranges | 1.120 ms | 1.138 ms |
+| Two functionally dependent columns | 0.789 ms | 0.950 ms |
+
+The fourth column exists because the first version had none. Without a decision before the operation runs, the broader cases cost 1.5x and 1.8x, because an aborted index traversal spends the work and returns nothing.
+
+Three statements carry to the stack.
+
+The operation needs a cost comparison before it executes. A mapping tells the engine where a coordinate lives, not whether reading it is cheaper than the path it replaces.
+
+An aborted traversal is the worst outcome, worse than not starting. The bound on the traversal must be derived from what the operation is expected to save.
+
+Single-column statistics cannot see correlation. Two columns can carry identical bounds and distinct counts and still be functionally dependent, which turns a predicted single-row intersection into the full candidate set. No threshold on the estimate fixes that; the information is not in the statistics.
+
+## What syntagma should carry forward
+
+- A layout declaration the host can honour, so the primitive is reachable without a wrapper.
+- Native emission, so a wide result is not priced by the vehicle.
+- A cost surface exposed to the host: how many partitions the mapping skips, and what the host would have paid instead.
+- Exact set and membership operations as first-class, with the bound attached, since the host will ask whether running them pays.
+
+## What this does not establish
+
+- That coordinate addressing helps wide scans. It does not, through a table function.
+- That the primitive transfers without a layout change. The measured gain depends on the ordering.
+- That the mapping reduces I/O. The cold-cache case refutes that for point queries on a sorted table.
+- That the intersection result is evidence for coordinate addressing. It is evidence about cost dominance, and it is reported here for that reason only.
