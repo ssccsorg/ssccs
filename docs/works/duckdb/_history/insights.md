@@ -1,4 +1,4 @@
-# Insights for SSCCS
+## Insights for SSCCS
 
 Each entry states what the foundation takes from the work and names the
 activities that produced it. The activity axis is `activities.md`.

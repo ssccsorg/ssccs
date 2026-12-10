@@ -1,7 +1,6 @@
-# Activities
+## Activities
 
-One row per event. The branch is `duckdb/main` at `68f07121dea` plus seven
-commits; hashes below are on that branch unless marked as `ssccs@`.
+One row per event. Hashes are short commit hashes in the public DuckDB fork; `ssccs@` marks a commit in the documentation repository.
 
 | ID | Date | Activity | Evidence |
 | :--- | :--- | :--- | :--- |
