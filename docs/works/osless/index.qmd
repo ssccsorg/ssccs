@@ -1,0 +1,112 @@
+---
+title: "osless"
+subtitle: "A Free-Participation Lab for Bare-Metal Computing"
+date: 2026-12
+date-format: MMMM, YYYY
+metadata-files:
+  - ../../_include/author.yml
+abstract: |
+  osless is a community repository for bare-metal experiments. A lab states what it expected and
+  what the machine observed, keeps the record beside the code, and copies the tools it needs from a
+  shared shelf. One image carries the compilers, emulators, and CAD tools, and a lab space renders
+  the records. The work is the repository, the shelf, the image, and the lab space, with a
+  verification matrix that runs a topic's cells in Docker.
+---
+
+```{python}
+#| include: false
+#| context: local
+title_meta_items = {
+    "html": [
+        {"title": "Site", "link": "https://osless.net/", "content": "osless.net", "icon": "bi bi-house"},
+        {"title": "Lab Space", "link": "https://space.osless.net/", "content": "Lab Space", "icon": "bi bi-grid"},
+        {"title": "Code", "link": "https://github.com/ssccsorg/osless", "content": "ssccsorg/osless", "icon": "bi bi-github"},
+    ],
+}
+```
+
+{{< include ../../_include/_title_meta_items.qmd >}}
+
+## A repository for experiments
+
+osless is a free-participation repository for bare-metal experiments. A person or group creates a
+directory under `labs/<lab>/<topic>/` and states the experiment there. Starting a topic needs no
+approval, and nobody edits another person's directory. A failed experiment stays in the record,
+because the next reader learns more from the exact point of failure than from a clean result.
+
+Each topic answers one question about one machine: an emulator, a microcontroller, an FPGA, or a
+board. The work is an affiliated community programme. The foundation provides the shared layer, and
+independent labs bring the experiments and own their directories.
+
+## What a topic states
+
+A topic states its record in its own README. The record names the target, the toolchain, the commit,
+the command, and what was expected and observed. A verdict says whether the run passed its gate.
+
+```
+target:    qemu-riscv64-virt
+toolchain: riscv64-unknown-elf-gcc 14.2.0
+commit:    <sha>
+command:   make run
+expected:  jumps to 0x80000000 and prints "ok" on uart0
+observed:  jumps to 0x80000000; hangs before uart init
+verdict:   fail
+```
+
+A topic may state more than one view: one run on an emulator, one on a board, one with a second
+toolchain. The lab space reads each block as a view of the same place.
+
+## The shelf and the image
+
+A lab copies what it needs from `libs/` and cites the commit it came from. The shelf holds the
+sequences a lab needs across parts and transports: a console read across a reset, device identity by
+USB vendor and product, a hub port power cycle, the SWD, espflash, and iCESugar programming paths,
+UF2 packing, the Xtensa lookup, the ECP5 and iCE40 build flows, and an ORFS runner. A unit knows its
+transport, not the board. Pins, ports, parts, and addresses are the caller's.
+
+The image is the other half. `toolbox/` carries the compilers, the emulators, OSS CAD Suite, the
+ESP32 toolchain, and the host utilities, and a caller builds the stage it needs: `core`, `cad`,
+`rust`, or `toolbox`. A shelf entry has no version and the commit is the lockfile. The image has a
+digest and the digest is the lockfile.
+
+## The lab space
+
+A lab space at space.osless.net renders the records. A topic is a place, each record block is a
+view, and a view is a campaign over its own run. The build is static and names the source commit, so
+the surface shows a tree that can be reviewed.
+
+## Verification cells
+
+CI is stated per topic. A `ci.json` beside the README names cells: a runner, an image stage, a make
+target, and a scope. A planner joins every topic's cells and selects the ones a change touched. A
+software cell runs in Docker, in the topic's own container or in the shelf image. A hardware cell
+stays in the map for a bench.
+
+`labs/metasmile/execution-witness` is the first topic on the matrix: a simulation gate in its own
+container, a synthesis cell and a bitstream cell in the CAD stage, and a JTAG cell left to a board.
+
+## What it does not cover
+
+osless makes no probabilistic claim. A cell either runs a deterministic check or it does not run. A
+hardware cell is not simulated to look complete.
+
+The shelf is source a lab copies and owns, so a fix in a copy stays in the copy. Shared material
+changes through its own pull request. The image covers tools; a host that cannot pass through the
+USB bus runs the flasher itself.
+
+CI currently states one topic. The other topics keep their own make targets until they write a
+`ci.json`.
+
+## Joining
+
+Create `labs/<name>/<topic>/`, state the question and the record, and open a pull request. The check
+runs the topic's build when the topic changes. A shelf entry or a shared directory changes through
+its own pull request. Code is Apache 2.0, hardware definitions are CERN-OHL-P v2, and documentation
+and records are CC BY 4.0.
+
+## Evidence
+
+- [osless.net](https://osless.net/)
+- [Lab Space](https://space.osless.net/)
+- [Repository](https://github.com/ssccsorg/osless)
+- [The first matrix topic](https://github.com/ssccsorg/osless/tree/main/labs/metasmile/execution-witness)
