@@ -30,8 +30,8 @@ The format has four properties:
 
 | Property | Meaning |
 |----------|---------|
-| Self-validating | a corrupted character falls outside the alphabet and is immediately detectable |
-| No special characters | URL-safe, no escaping or quoting required |
+| Self-validating | a code point outside U+AC00..U+D7A3 is rejected on decode; single-bit flips that stay inside the block are not detected (24.1% detection from exhaustive enumeration) |
+| No special characters | no ASCII punctuation or quoting needed in JSON or shell; in a URL the characters are UTF-8 percent-encoded |
 | Deterministic | encoding is a pure function of the input |
 | `no_std` compatible | the core requires only `alloc` |
 
@@ -115,12 +115,14 @@ appended by the encoder.
 ## Self-validation
 
 A single-bit error in a transmitted character either produces another
-valid character (undetectable but semantically different) or falls into
-the 54,364 invalid code points and is caught. The probability of an
-undetected single-bit error is $11172 / 65536 \approx 17\%$, compared to
-100% for arbitrary byte streams. No checksum, length prefix, or magic
-bytes are needed: the structural margin of the alphabet is the error
-detector.
+valid character (undetected and semantically different) or falls into
+the 54,364 invalid code points and is rejected. Exhaustive enumeration of
+the 11,172 valid coordinates reports that 12.14 of the 16 single-bit-flip
+destinations remain valid on average, so the structural check detects
+about 24.1% of single-bit errors; the remaining 75.9% map one valid
+character to another and require a checksum or ECC. No checksum, length
+prefix, or magic bytes are present: the structural margin of the alphabet
+is an error detector, not an error-correcting code.
 
 ## Density
 
@@ -148,10 +150,13 @@ input.
 - Human-readable identifiers: a 32-byte digest encoded as 32 Base11172
   characters is shorter than 64 hex characters and preserves the same
   information density.
-- URL-safe transport: the alphabet contains no characters that need
-  escaping in URLs, JSON strings, or shell arguments.
-- Self-validating channels: a corrupted transmission is detected without
-  a checksum, at the cost of one decode step.
+- Transport framing: the characters carry no ASCII punctuation; JSON strings and
+  shell arguments hold them unchanged, while a URL carries them in UTF-8
+  percent-encoded form.
+- Self-validating channels: a code point outside the alphabet is rejected
+  without a checksum; 24.1% of single-bit flips leave the valid set, so a
+  single-bit flip that maps to another valid character requires a checksum or
+  ECC.
 - Composition with hashing: a SHA-256 digest encoded as Tagma coordinates
   inherits the collision properties of the digest and the readability of
   the coordinate space.
@@ -163,8 +168,8 @@ The strengths and limitations, side by side:
 
 | Aspect | Strength | Limitation |
 |--------|----------|------------|
-| Self-validation | the coordinate space is the validator; corrupted input is rejected on decode without a checksum | none |
-| Readability | Hangul text reads to Hangul-literate users; no escaping in URLs, JSON, or shell arguments; consistent Unicode ordering | readable only to readers of Hangul |
+| Self-validation | the coordinate space rejects out-of-alphabet code points on decode without a checksum | single-bit flips inside the block are undetected in 75.9% of cases; a checksum or ECC is needed |
+| Readability | Hangul text reads to Hangul-literate users; no ASCII punctuation to escape in JSON or shell arguments; consistent Unicode ordering | URL transport requires UTF-8 percent-encoding; readable only to readers of Hangul |
 | Alphabet structure | 11,172 = 19 x 21 x 28 borrows the linguistic structure of the block; the valid/invalid asymmetry doubles as the error-detection margin | none |
 | Portability | no_std with alloc; usable on bare-metal microcontrollers and radiation-hardened hardware | requires the base11172 library; Base64 ships with every platform |
 | Byte density | character-level denser than Base64 (1.0 versus 1.333 characters per byte) | 3 UTF-8 bytes per code point, about 3x the input against 1.33x for Base64 |

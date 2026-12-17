@@ -13,7 +13,7 @@ metadata-files:
     - ../../../../_include/format.html.yml
 colorlinks: true
 abstract: |
-  SHA-256 is the de facto standard for content-addressable identity generation across storage engines, distributed systems, and databases. This paper demonstrates that SHA-256 can be replaced by a structural coordinate composition over a 16-bit value space. The value is a sequence of axis values over 11,172 positions, and its canonical text is a fixed-width lowercase base-36 spelling, reducing identity generation latency by approximately 115x (from 227 ns to 2 ns per operation), eliminating collision handling entirely, and converting multi-axis index queries from O(K x N) intersection to O(1) direct coordinate extraction. The replacement is not cryptographic: preimage resistance, authentication, and encryption remain with SHA-256. Identity generation alone is replaced. A software proof of concept confirming these measurements over 100k operations on ARMv8.4-A silicon is provided as open-source reference implementation.
+  SHA-256 is the de facto standard for content-addressable identity generation across storage engines, distributed systems, and databases. This paper demonstrates that SHA-256 can be replaced by a structural coordinate composition over a 16-bit value space. The value is a sequence of axis values over 11,172 positions, and its canonical text is a fixed-width lowercase base-36 spelling, reducing one-coordinate composition latency from 227 ns to 2 ns per operation (approximately 115x), eliminating collision handling entirely, and converting multi-axis index queries from O(K x N) intersection to O(1) direct coordinate extraction. The replacement is not cryptographic: preimage resistance, authentication, and encryption remain with SHA-256. Identity generation alone is replaced. A software proof of concept confirming these measurements over 100k operations on ARMv8.4-A silicon is provided as open-source reference implementation.
 format:
   html:
     number-sections: true
@@ -91,7 +91,7 @@ title_meta_items = {
 
 Every content-addressable system in computing today generates identifiers through a hash function. Storage engines use SHA-256 of content as the record key. Distributed systems use hash-based identifiers for node membership. Databases maintain hash indexes for fast lookup. The approach is universal, and it carries a universal cost: approximately 10,000 gate equivalents and 64-75 cycles for each identifier generation in hardware; 200-300 nanoseconds per operation in software.
 
-This paper demonstrates that for the narrow task of identity generation -- creating a unique, deterministic identifier from structured data -- the hash function can be replaced by a closed-form coordinate composition that is 115x faster in software and approximately 30x cheaper in gates. The replacement is not cryptographic. Preimage resistance, authentication, encryption, and signature verification remain unchanged. Only identity generation is affected.
+This paper demonstrates that for the narrow task of identity generation -- creating a unique, deterministic identifier from structured data -- the hash function can be replaced by a closed-form coordinate composition that is 115x faster in software for one-coordinate composition and approximately 17-21x cheaper in gates for the current decoder implementation (about 30x for the smaller shift-subtract structure). The replacement is not cryptographic. Preimage resistance, authentication, encryption, and signature verification remain unchanged. Only identity generation is affected.
 
 The Tagma coordinate space, defined in the whitepaper [@tagma-wp], provides a 16-bit deterministic mapping from three independent axes to a unique identifier with zero collisions by construction.
 
@@ -126,7 +126,7 @@ means one thing in a file name, on the wire, and in a log line.
 
 | Form | Definition | Size at depth 20 |
 |---|---|---|
-| value | N axis values, each below 11,172 | 2 bytes an axis |
+| value | N coordinate values, each below 11,172 | 2 bytes a coordinate |
 | canonical text | N groups of three base-36 digits, lowercase, zero padded | 3 bytes an axis |
 
 The text is normative in four properties.
@@ -276,7 +276,7 @@ A software proof of concept implements the Tagma coordinate in Rust, with 10 int
 
 | Metric | SHA-256 | Tagma (1-coord) | Tagma (6-coord) | Tagma (19-coord) |
 |--------|---------|----------------|----------------|-----------------|
-| Latency per op | 227 ns | 2 ns | 11 ns | 35 ns |
+| Composition latency per op | 227 ns | 2 ns | 11 ns | 35 ns |
 | Identifier size | 32 bytes | 2 bytes | 12 bytes | 38 bytes |
 | Addressable space | $2^{256}$ | $1.12 \times 10^4$ | $1.94 \times 10^{24}$ | $2^{255.5}$ |
 | Collision | probabilistic ($2^{-128}$) | deterministic zero | deterministic zero | deterministic zero |

@@ -76,7 +76,7 @@ format:
 
 ## Abstract {.unnumbered .unlisted}
 
-Tagma[^tagma-etym] is a computing primitive where the address *is* the coordinate, not a flat pointer, but a point in an N-dimensional geometric space. This is made possible by a fixed 16-bit contiguous Unicode block whose closed-form composition rule holds over *U+AC00..U+D7A3*, so every valid value is at once a 1-D address, a 3-D coordinate (Axis 0, Axis 1, Axis 2), and a compositional character. This triple interpretation gives a collision-free, hash-less, structurally addressable space [*-@sec-paradigm-shift*] and a single-cycle combinational decoder[^tagma-hw]. The coordinate arithmetic admits unbounded N-Coord composition: the address space grows as $11,172^N$ while the index arithmetic grows as O(N) and a dense read stays constant. We present a gate-level decoder specification, a processor pipeline attachment reference (e.g., RISC-V XIF)[^tagma-repo], a hardware reference implementation [*-@sec-hardware*] of all three primitive operations (decode, compose, and distance) verified over their input spaces against the Rust reference, formally equivalent to the synthesized netlist, and reproduced on an FPGA against the reference anchors with a negative control that shows the check can fail, a software reference implementation [*-@sec-appendix-rust*], a full benchmark suite [*-@sec-appendix-benches*], and a run of the record layer on a minimum-class device, with no operating system under the engine, where the address a writer computes is the address a reader computes [*-@sec-minimum-device*]. Measured in the software reference: a dense single-Coord lookup is 0.39 ns of throughput with the array resident in L1, and a 20-Coord tree lookup is 62 ns where SHA-256 takes 227 ns for one digest. The first is an array access and the second a dependent computation, so the pair is not a speed comparison. Structural prefix queries show the widest measured gap: a direct-address table answers a nonexistent prefix in 1.65 ns, where a hash table without a prefix index must scan ten million entries (23.05 ms); bit-set axis filters resolve compound queries at 329 Melem/s against a 2.4 Melem/s scan (137x); and 10M sparse gets complete in 44.9 ms against 1.05 s (23.4x). That standard is open, a public good whose composition rules carry no proprietary encumbrance. A production-scale validation in CERN's ROOT TTree read path confirms the model in petabyte-scale high-energy physics software [*-@sec-appendix-root-ttree*].
+Tagma[^tagma-etym] is a computing primitive where the address *is* the coordinate, not a flat pointer, but a point in an N-dimensional geometric space. This is made possible by a fixed 16-bit contiguous Unicode block whose closed-form composition rule holds over *U+AC00..U+D7A3*, so every valid value is at once a 1-D address, a 3-D coordinate (Axis 0, Axis 1, Axis 2), and a compositional character. This triple interpretation gives a collision-free, hash-less, structurally addressable space [*-@sec-paradigm-shift*] and a combinational decoder that closes in one clock at the documented clock constraint[^tagma-hw]. The coordinate arithmetic admits unbounded N-Coord composition: the address space grows as $11,172^N$ while the index arithmetic grows as O(N) and a dense read stays constant. We present a gate-level decoder specification, a processor pipeline attachment reference (e.g., RISC-V XIF)[^tagma-repo], a hardware reference implementation [*-@sec-hardware*] of all three primitive operations (decode, compose, and distance) verified over their input spaces against the Rust reference, formally equivalent to the synthesized netlist, and reproduced on an FPGA against the reference anchors with a negative control that shows the check can fail, a software reference implementation [*-@sec-appendix-rust*], a full benchmark suite [*-@sec-appendix-benches*], and a run of the record layer on a minimum-class device, with no operating system under the engine, where the address a writer computes is the address a reader computes [*-@sec-minimum-device*]. Measured in the software reference: a dense single-Coord lookup is 0.39 ns of throughput with the array resident in L1, and a 20-Coord tree lookup is 62 ns where SHA-256 takes 227 ns for one digest. The first is an array access and the second a dependent computation, so the pair is not a speed comparison. Structural prefix queries show the widest measured gap: a direct-address table answers a nonexistent prefix in 1.65 ns, where a hash table without a prefix index must scan ten million entries (23.05 ms); bit-set axis filters resolve compound queries at 329 Melem/s against a 2.4 Melem/s scan (137x); and 10M sparse gets complete in 44.9 ms against 1.05 s (23.4x). That standard is open, a public good whose composition rules carry no proprietary encumbrance. A production-scale validation in CERN's ROOT TTree read path confirms the model in petabyte-scale high-energy physics software [*-@sec-appendix-root-ttree*].
 
 ## Introduction {#sec-introduction}
 
@@ -332,7 +332,7 @@ This one-cycle path from data to address eliminates the scaling relationship bet
 
 The transition from hash-based indirection to coordinate-based addressing produces several interrelated consequences that define Tagma's operational regime. They are not independent properties of the implementation; they are necessary corollaries of the coordinate identity model.
 
-**Query reduces to arithmetic.** A coordinate's three axes are independent fields in a 16-bit word. A query that filters by axis value is a range projection over that field, a bitmask and comparison, not an index scan. Proximity search is field-wise Hamming distance, computable as a single bitwise operation. The coordinate arithmetic is the query engine; no hash tables, B-trees, or CAM cells are needed.
+**Query reduces to arithmetic.** A coordinate decodes to three independent axis fields. A query that filters by axis value is a range projection over the decoded field, a range comparison rather than an index scan. Proximity search is the field-wise absolute difference between the decoded axes (`Coord::hamming_distance`), computed per axis in parallel. The coordinate arithmetic is the query engine; no hash tables, B-trees, or CAM cells are needed.
 
 **Index structures are eliminated.** In current systems, identity generation and index maintenance are separate concerns: SHA-256 produces an opaque identifier, then a separate hash table or B-tree maps that identifier to a storage location. The coordinate is identity and address simultaneously. A Tagma identifier can be used directly as a memory address, array index, or routing path without an intervening translation layer. The elimination is not an optimization of the index layer; the index layer ceases to exist as a separate structure.
 
@@ -350,7 +350,7 @@ pub fn to_axes(self) -> (u8, u8, u8) {
 }
 ```
 
-The code computes division and modulo because it is simulating a gate-level structure on a sequential processor. In hardware, the same fields are present as three contiguous 5-bit groups in the 16-bit word. The hardware does not compute; it reads. The division and modulo in the software are artifacts of simulating a parallel bit extraction on a sequential ALU. A Tagma-equipped processor executes `to_axes()` in zero cycles: the axes are already present on the output wires of the decoder. The software complexity inversely indicates the hardware simplicity: the more arithmetic the reference implementation requires, the more directly the hardware structure implements it. This is the opposite of hash functions, where software and hardware complexity are proportional: SHA-256 is expensive in both domains.
+The code computes division and modulo because it is simulating a gate-level structure on a sequential processor. In hardware the same decomposition is a combinational path from the 16-bit code point: subtract `U+AC00`, then divide the offset by 588 and the remainder by 28 with constant multiply-shift logic. The hardware does not execute software division instructions; it computes the fixed constant divisions in gates and exposes the three axes as 5-bit fields at the decoder output. The division and modulo in the software are artifacts of simulating that parallel decode on a sequential ALU. A Tagma-equipped processor reads the decoded fields after the combinational path, in one clock at the supported clock constraint (59.55 ns on the iCE40 UP5K, 10.74 ns in the Sky130 flow), rather than executing `to_axes()` as a sequence of arithmetic instructions. The software complexity reflects the sequential simulation of the hardware structure; the hardware structure is the shorter path. This is the opposite of hash functions, where software and hardware complexity are proportional: SHA-256 is expensive in both domains.
 
 **Range and set queries do not need a second index.** A hash table answers an exact key and cannot answer "entries satisfying a condition" without scanning. A coordinate space answers axis ranges, projections, proximity, and set operations from the coordinate arithmetic itself, so those queries do not require an auxiliary tree. The distinction is in the query surface: a hash table answers one question, a coordinate space answers a family of them.
 
@@ -387,9 +387,9 @@ An unordered map keeps only key to value. Two keys that differ in one bit land i
 
 Standard complexity analysis classifies algorithms by how their cost scales with input size $N$, the number of data items. Tagma's retrieval cost does not scale with data volume at all. It scales with **Coord Depth** $d$, the number of Coords required to uniquely identify an entity under a given scheme. These are fundamentally different kinds of quantities: one measures data inventory, the other measures structural dimensionality.
 
-$d$ is a system constant determined at schema design time. A sensor identifier requires $d=1$ (single Coord, 11,172 identifiers). UUID-scale identity uses $d=10$. SHA-256-scale identity uses $d=20$; the 19-Coord type ($2^{255.5}$) sits just below it. Adding a billion entries does not increase $d$.
+$d$ is a system constant determined at schema design time. A sensor identifier requires $d=1$ (single Coord, 11,172 identifiers). UUID-scale identity uses $d=10$. SHA-256-scale identity uses $d=20$; the 19-Coord type ($2^{255.5}$) sits just below it. Adding entries within the $11,172^d$ capacity of a fixed schema does not increase $d$; extending capacity requires increasing $d$.
 
-$$\text{Retrieval cost} = O(d), \quad d \ll \log N_{\text{entries}}$$
+$$\text{Retrieval cost} = O(d), \quad d \ge \left\lceil \log_{11{,}172} N_{\text{entries}} \right\rceil$$
 
 | Metric | Hash table | Tagma |
 |--------|-----------|-------|
@@ -473,7 +473,7 @@ digraph DecoderFlow {
 | 4 | `remainder \div 28` | Axis 1 | 0-20 |
 | 5 | `remainder \bmod 28` | Axis 2 | 0-27 |
 
-**Stage 3: Validation.** Three comparators check: Axis 0 < 19, Axis 1 < 21, Axis 2 < 28. Any failure sets the invalid flag. Tagma coordinates support proximity-based search without dedicated search hardware. Given two coordinates, the field-wise Hamming distance is computed by three banks of parallel XOR gates. This enables associative lookup without hash tables, B-trees, or CAM cells.
+**Stage 3: Validation.** Three comparators check: Axis 0 < 19, Axis 1 < 21, Axis 2 < 28. Any failure sets the invalid flag. Tagma coordinates support proximity-based search without dedicated search hardware. Given two coordinates, the field-wise absolute difference is computed by three parallel subtract-and-compare paths after each operand is decoded. This enables associative lookup without hash tables, B-trees, or CAM cells.
 
 The division structure determines the cost. Two implementations of the same arithmetic were synthesized and measured with the open toolchain (Yosys 0.65) in three flows and placed and routed on the iCE40 UP5K:
 
@@ -511,7 +511,7 @@ digraph TagmaStack {
     app [label="Application logic"];
     pipeline [label="Processor pipeline\n(unmodified)"];
     interface [label="Coprocessor interface\n(e.g., XIF)", shape=box];
-    tagma [label="Tagma decoder\nsingle cycle"];
+    tagma [label="Tagma decoder\none clock at board clock"];
     mem [label="Standard memory hierarchy\n(unmodified)"];
     app -> pipeline;
     pipeline -> interface [style=dashed];
@@ -581,7 +581,7 @@ The software numbers come from the hardware-comparison baseline (`sw/rust/benche
 
 For the N=1 dense case, hardware is not a speedup. The entire working set fits in L1 cache, and the software already runs at memory speed. A sweep goes the same way: the software loop decodes all 11,172 code points in 1.92 us where the pipeline needs 80 us at 140 MHz. Latency and throughput both belong to the software, so this realization is an anchor rather than a competitor. What it establishes is that the primitive runs, and what it makes visible is where a system's cost would sit. The decode is 388 cells and about 3 pJ per coordinate in Sky130, which is a device figure with no measured software counterpart in this work. The store for the same space is thirty-two to one hundred and twenty-seven times the decoder's area. The arithmetic is close to free and the memory is the design, so the forward question is the shape of the memory traffic rather than the speed of the decode.
 
-The Sky130 standard cell flow runs in CI (ORFS, `hw` job in the syntagma repository): the registered demo top occupies 4430 $\mu$m$^2$ at 33.7% utilization, closes at the 12 MHz board-equivalent clock (83.33 ns) with a 10.74 ns critical path, +72.77 ns slack, and 0.00 total negative slack. Power is 36.1 uW at the workload's activity, of which about 3 pJ is the cost of one coordinate, and 57.8 uW at the tool's default; the figure is provisional because two runs of the same flow differ by fifteen times on the same basis (Section [*-@sec-appendix-hw-record*]).
+The Sky130 standard cell flow runs in CI (ORFS, `hw` job in the syntagma repository): the registered demo top occupies 4430 $\mu$m$^2$ at 33.7% utilization, closes at the 12 MHz board-equivalent clock (83.33 ns) with a 10.74 ns critical path, +72.77 ns slack, and 0.00 total negative slack. Power is 36.1 uW at the workload's activity, about 3 pJ is the energy of one coordinate, and 57.8 uW at the tool's default; the figure is provisional because two runs of the same flow differ by fifteen times on the same basis (Section [*-@sec-appendix-hw-record*]).
 
 The coprocessor path (above) attaches Tagma to a linear memory system: the coordinate is decoded and the result is used as an address in conventional memory. Two extensions remain future directions:
 
@@ -591,7 +591,7 @@ The Tagma coordinate space can be mapped to a physical address region configured
 
 #### Three-dimensional decode
 
-The bitcell array can be organized as a 19 x 21 x 28 grid (11,172 cells) rather than a linear array. Alternatively, a memory controller can map the 11,172 valid coordinates to a dense linear array through a simple packed-index transformation. The three coordinate fields each have their own decoder:
+The bitcell array can be organized as a 19 x 21 x 28 grid (11,172 cells) rather than a linear array. Alternatively, a memory controller can map the 11,172 valid coordinates to a dense linear array through a simple packed-index transformation. After the decode, the three axis fields each have their own decoder:
 
 ```{python}
 #| label: fig-three-decode
@@ -601,7 +601,7 @@ digraph ThreeDecode {
     rankdir=LR;
     node [shape=box];
 
-    input [label="16-bit coordinate\\nAxis0(5) Axis1(5) Axis2(5)"];
+    input [label="decoded axis fields\\nAxis0(5) Axis1(5) Axis2(5)"];
 
     init_dec [label="Axis 0 decoder\\n5-to-19"];
     med_dec [label="Axis 1 decoder\\n5-to-21"];
@@ -771,10 +771,10 @@ A comprehensive comparison across dimensions not covered by individual paradigms
 
 | Attribute | Traditional (Hash-based) | Tagma |
 |-----------|------------------------|-------|
-| Identifier generation | Hash (thousands of cycles) | Arithmetic (1-2 cycles) |
+| Identifier generation | Hash (thousands of cycles) | Coord composition (1-2 cycles); digest-derived identity begins with SHA-256 |
 | Collision resistance | Probabilistic (finite hash space) | Guaranteed (coordinate is unique) |
-| Memory layout | Dynamic hash table (variable size) | Fixed array (predictable size) |
-| Concurrency | Requires synchronization | Lock-free (slot-level atomic) |
+| Memory layout | Dynamic hash table (variable size) | Dense arrays for N<=3; lazy tree or virtual mapping for sparse deep paths |
+| Concurrency | Requires synchronization | Lock-free slot reads on dense arrays; sparse tree mutation is outside this claim |
 | Self-validation | Separate checksum/hash | Built-in (16-bit range check) |
 | Output form | Opaque hex or Base64 | Displayable as Unicode text |
 | Structural operations | None (random access only) | Proximity search, slicing, distance |
@@ -804,7 +804,7 @@ The rows marked No retain cryptographic functions. The tagma-sec layer (Appendix
 
 ## Application Domains
 
-The deterministic single-cycle decode makes Tagma suitable for real-time and safety-critical systems. The three-decoder topology of the future path reduces worst-case decode latency compared to a single linear decoder.
+The deterministic one-clock decode at the supported clock constraint makes Tagma suitable for real-time and safety-critical systems. The three-decoder topology of the future path reduces worst-case decode latency compared to a single linear decoder.
 
 **Radiation-tolerant computing.** The structural validity check embedded in every decode provides inherent error detection. A single-bit upset that maps a valid coordinate outside the valid range produces an immediate invalid flag. Errors that map one valid coordinate to another are not detected by the structural check alone and require ECC supplementation, as noted in Boundaries. The decoder's small measured gate count makes triplication feasible at lower cost than protecting a full hash unit.
 
@@ -812,7 +812,7 @@ An exact enumeration of all 11,172 valid coordinates confirms the detection rate
 
 **Real-time object identification.** In sensor fusion for autonomous systems, Tagma coordinates serve as deterministic object identifiers that do not require hash computation or lookup tables. Each new object is assigned a coordinate at encoding time; subsequent frames reference the same coordinate without recomputation.
 
-**Proximity search.** The three-axis structure enables field-wise Hamming distance computation through parallel XOR gates, supporting nearest-neighbor lookup without CAM cells or hash-based index intersection.
+**Proximity search.** The three-axis structure enables field-wise absolute difference computation in parallel across the three decoded axes, supporting nearest-neighbor lookup without CAM cells or hash-based index intersection.
 
 **KV cache addressing.** LLM inference engines reuse work across token sequence prefixes, and a radix tree is the structure that does it today, at one step per token. A prefix in a coordinate space is a CoordPath: a token contributes one coordinate, so a prefix of length $L$ is $L$ coordinates and a walk costs $L$ array accesses with no hash. A token id above 11,172 is written as two coordinates by division and remainder, so the per-token step is arithmetic rather than a lookup. Production caches ($10^4$ to $10^7$ entries) fit in 2 to 4 Coords. What the coordinate form removes is the per-step key comparison and the variable branching, not the tree.
 
@@ -830,11 +830,11 @@ For applications requiring content determinism, where the same data must always 
 
 | Property | SHA-256 hex | SHA-256 with Tagma |
 |----------|------------|--------------------|
-| Output | 64 hex characters | 19 Coords |
+| Output | 64 hex characters | 20 Coords (60 base-36 characters) |
 | Determinism | Yes | Yes (SHA preserved) |
 | Human readable | No | Yes |
 | Self-validating | No | Yes (each Coord checked) |
-| Collision resistance | 2^-256 | 2^-255.5 (SHA preserved; 19 Coords) |
+| Collision probability (random pair) | 2^-128 | 2^-128 (SHA-256 preserved; 20 Coords) |
 
 The combination serves use cases such as file identification, content-addressed storage, and commit hashing where determinism is required but hex output is not. An implementation example combining SHA-256 with Tagma encoding is provided in Appendix [*-@sec-appendix-sha-tagma*].
 
@@ -874,7 +874,7 @@ conditions:
 
 ## Vision
 
-Tagma defines a new type of silicon primitive: a combinational decoder that derives identity from structure in a single cycle. At a cost measured in hundreds of gates, content-addressable operation becomes viable where hash-based approaches are too expensive in power, area, or latency. The decoder is verified exhaustively over all 11,172 valid characters in three simulation channels, plus formal equivalence to the synthesized netlist over all 2^16 inputs; the compose and distance units are verified the same way. The structural validity check embedded in every decode provides inherent error detection, relevant for radiation-tolerant computing in space environments. The coordinate space that enables this is this Unicode block, an open international standard and a public good. Tagma is released as open-source hardware in `hw/` in the syntagma repository, with the FPGA demo closing the 12 MHz board clock at 16.79 MHz. The decode is two constant multiplies and a shift chain; the store, not the arithmetic, is the design cost. The broader hardware design implications of this shift are discussed in Appendix [*-@sec-appendix-hardware*].
+Tagma defines a new type of silicon primitive: a combinational decoder that derives identity from structure within one clock at the documented board clock. At a cost measured in hundreds of gates, content-addressable operation becomes viable where hash-based approaches are too expensive in power, area, or latency. The decoder is verified exhaustively over all 11,172 valid characters in three simulation channels, plus formal equivalence to the synthesized netlist over all 2^16 inputs; the compose and distance units are verified the same way. The structural validity check embedded in every decode provides inherent error detection, relevant for radiation-tolerant computing in space environments. The coordinate space that enables this is this Unicode block, an open international standard and a public good. Tagma is released as open-source hardware in `hw/` in the syntagma repository, with the FPGA demo closing the 12 MHz board clock at 16.79 MHz. The decode is two constant multiplies and a shift chain; the store, not the arithmetic, is the design cost. The broader hardware design implications of this shift are discussed in Appendix [*-@sec-appendix-hardware*].
 
 The SynTagma specification [@tagma-syn] complements this document. It defines how the recursive state space expansion described in the previous section is realised across physical topologies: routing, transport framing, device-boundary resolution, and distributed coordination. Where this document defines the invariant, SynTagma defines the protocol.
 
@@ -903,7 +903,7 @@ The coordinate space is implemented as a multi-crate Rust reference implementati
 
 | Type | Description | Key property |
 |------|-------------|--------------|
-| **Coord** | 16-bit newtype valid in $[0, 11171]$. Three-axis decomposition, composition, Hamming distance, Unicode display. | Bit-exact with hardware decoder |
+| **Coord** | 16-bit newtype valid in $[0, 11171]$. Three-axis decomposition, composition, field-wise distance (`hamming_distance`), Unicode display. | Bit-exact with hardware decoder |
 | **CoordPath\<N\>** | Compile-time $N$-element Coord array. Index path through multi-level address table. Each element is a direct array index at the corresponding tree depth. | No hashing, no equality comparison |
 | **CoordId\<N\>** | A CoordPath read as an identity, written as $3N$ base-36 characters, three digits an axis [*-@sec-identity-text*]. Adds the derivation a record layer needs from content or from a label. | The text sorts as the coordinate does, and no byte of it is outside ASCII |
 | **CoordSet** | Fixed-size bit array over 11,172-coordinate space. $[\texttt{u64}; 175]$ (1.4 KB, zero heap, `Copy`). Bitwise union, intersection, difference. | Single-bit ops; 175-word AND for compound axis filter |
@@ -929,6 +929,8 @@ The `CoordSpace` series provides hash-free, collision-free coordinate-indexed sp
 | DynCoordSpace | Runtime | Unlimited | Heap (lazy) | N/A | Variable-depth paths |
 
 :::
+
+Allocation figures use one byte per slot. The payload width multiplies the dense allocation: `CoordSpace2` with a `u32` value is about 952 MB rather than 119 MB. The 0.39-0.40 ns rows are single-entry lookups whose working set fits in L1; they are not random access across the full 119 MB or 1.27 TB dense allocation.
 
 ### Serialization: base11172
 
@@ -991,7 +993,7 @@ Tagma assigns a structural address that is at once a coordinate, an identifier, 
 
 :::
 
-All figures are software measurements on ARMv8.4-A silicon, compiled with `rustc` stable in release mode. The dense figures are throughput over independent loads with the array resident in L1, not the latency of a dependent chain, and the SHA-256 figure is the latency of one dependent computation, so the two are not the same quantity. Full benchmark source is included in the repository [@bench-source].
+All figures are software measurements on ARMv8.4-A silicon, compiled with `rustc` stable in release mode. The dense figures are throughput over independent loads whose single-entry working set is resident in L1, not the latency of a dependent chain and not random access across the full dense allocation, while the SHA-256 figure is the latency of one dependent computation, so the two are not the same quantity. Full benchmark source is included in the repository [@bench-source].
 
 ## CoordCube: Spatial Interpretation Layer {#sec-appendix-coordcube}
 
@@ -1141,7 +1143,7 @@ The sweep comparison is here because it is the number that stops the decode rate
 
 ## SHA-256 with Tagma Encoding {#sec-appendix-sha-tagma}
 
-SHA-256 output is uniformly distributed, so the modulo-11172 mapping to each Coord value is statistically unbiased. The overall collision probability of the 20-Coord output remains $2^{-256}$, preserved from the underlying hash. The 20-Coord space ($2^{269}$) exceeds the $2^{256}$ domain, so no collision is forced by the encoding.
+SHA-256 output is a 256-bit value. Encoding it as a base-11172 integer, most significant digit first, into 20 coordinates is injective because $11{,}172^{20} \approx 2^{268.9} > 2^{256}$, so no encoding collision is forced. The per-coordinate digits of a radix conversion are not exactly uniform because 11,172 does not divide $2^{256}$; the bias is negligible at 256 bits and does not change the collision bound. Two distinct inputs collide with the probability of SHA-256 itself, approximately $2^{-128}$ for a random pair by the birthday bound. The 19-Coord space ($2^{255.5}$) is smaller than $2^{256}$ and cannot represent every 256-bit digest; it truncates the digest.
 
 ## TagmaMap[^tagma-map]: Key-Value Store on Coordinate Primitives {#sec-appendix-tagma-map}
 
@@ -1188,7 +1190,7 @@ metrics are reproduced below.
 - Bulk operations: CoordSpace outperforms HashMap by 14.6--17.3x across all operations on the full 11,172-entry space.
 - Single-get microbenchmark isolates the per-operation cost: 0.82 ns vs 8.50 ns.
 - Stress test: under 500,000 interleaved insert, get, remove, and update operations, CoordSpace completes in 3.64 ms vs HashMap 12.2 ms.
-- Deep tree: CoordSpaceN19 at 100 entries shows the 19-dereference tree traversal cost (7.04 us vs 3.53 us for HashMap). Nonexistent key lookup remains depth-independent: CoordSpace2 0.39 ns, CoordSpaceN19 2.30 ns, HashMap 20.1 ns.
+- Deep tree: CoordSpaceN19 at 100 entries shows the 19-dereference tree traversal cost (7.04 us total over 100 lookups vs 3.53 us for HashMap). Nonexistent key lookup traces the path depth: CoordSpace2 0.39 ns, CoordSpaceN19 2.30 ns, HashMap 20.1 ns.
 
 ## Tagma Security[^tagma-sec]: Security Layer on Coordinate Primitives {#sec-appendix-tagma-sec}
 
@@ -1204,7 +1206,7 @@ The security model rests on keyed primitives over public coordinate arithmetic. 
 
 :::
 
-- Route update workflow: 696.1 ns, the exact sum of its module costs (authorize 36.8, seal 171.4, verify 129.2, append 110.3, append 110.3, exchange 132.7). The proxy and trait-object dispatch add no measurable overhead.
+- Route update workflow: 696.1 ns; the listed module costs (authorize 36.8, seal 171.4, verify 129.2, append 110.3, append 110.3, exchange 132.7) sum to 690.7 ns, leaving 5.4 ns not itemized here. The proxy and trait-object dispatch add no measurable overhead.
 - Epoch replay detection: the four-way seal (record, path, principal, epoch) costs 171.4 ns against 138.8 ns for the record-and-path legacy seal, a 33 ns price for binding the epoch.
 - The tagma-sec pattern adds ~87 ns per update over the legacy baseline (696.1 vs 609.5 ns), the price of replay detection.
 - Authorization is O(scope depth): 36.8 ns for a 2-coord prefix scope, 62.7 ns at 19-coord depth, independent of store size. Deny short-circuits at the first mismatching coord (3.1 ns, ~12x cheaper than Allow); a revoked scope adds one map lookup (40.5 ns).

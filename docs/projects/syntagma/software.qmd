@@ -508,12 +508,15 @@ A pair of characters encodes one `u16` in base-11172 representation.
 
 ### Self-Validation
 
-Characters outside U+AC00..U+D7AF are immediately detectable as invalid.
-No checksum, no length prefix, no magic bytes. A corrupted transmission
-that flips any bit in a Coord value either produces another valid Coord
-(undetectable but semantically different) or falls into the 54,364 invalid
-states and is caught. The probability of an undetected single-bit error is
-$11172 / 65536 \approx 17\%$, compared to 100% for arbitrary byte streams.
+Characters outside U+AC00..U+D7A3 are immediately detectable as invalid.
+No checksum, no length prefix, no magic bytes. A single-bit error in a
+Coord value either produces another valid Coord (undetected and
+semantically different) or falls into the 54,364 invalid states and is
+rejected. Exhaustive enumeration of the 11,172 valid coordinates reports
+that 12.14 of the 16 single-bit-flip destinations remain valid on average,
+so the structural check detects about 24.1% of single-bit errors; the
+remaining 75.9% map one valid character to another and require a checksum
+or ECC.
 
 ### Endian Safety
 

@@ -217,14 +217,14 @@ Every security scenario in this document is pinned by a unit test and quantified
 | Offline investigation | `audit/prove`, `export` (10k) | ~200 µs | Memory-bound clones, ~20 ns per entry, scales with evidence size |
 | Non-repudiation signing | `channel/sign`, `exchange` | 118 / 133 ns | Evidence composition adds ~15 ns over plain signing |
 | Receipt verification | `channel/verify_receipt` | 86.8 ns | Parsing plus recompute, same order as verify |
-| Route update workflow | `route_update/pattern` | 696.1 ns | Exact sum of module costs (691 ns), cost-transparent composition |
+| Route update workflow | `route_update/pattern` | 696.1 ns | Listed module costs sum to 690.7 ns; 5.4 ns not itemized, cost-transparent composition |
 | Baseline contrast | `route_update/legacy` | 609.5 ns | The tagma-sec pattern adds ~87 ns per update, the price of replay detection |
 
 :::
 
 ### Workflow Cost Transparency
 
-The route-update workflow is a cost-transparent composition of the four modules. The measured total, 696.1 ns, equals the sum of its module calls: authorize 36.8, seal 171.4, verify 129.2, append 110.3, append 110.3, and exchange 132.7, totaling 690.7 ns. The proxy and the trait-object dispatch add no measurable overhead; the four-module composition costs exactly what its parts cost.
+The route-update workflow is a cost-transparent composition of the four modules. The measured total is 696.1 ns. The listed module calls are authorize 36.8, seal 171.4, verify 129.2, append 110.3, append 110.3, and exchange 132.7, totaling 690.7 ns; 5.4 ns is not itemized in that list. The proxy and the trait-object dispatch add no measurable overhead.
 
 {{< include ../../_include/bench/fig-bench-sec-route-update.qmd >}}
 

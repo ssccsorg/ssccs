@@ -233,7 +233,7 @@ of useful information. The self-validation space costs 16% of the raw symbol rat
 
 ### Summary of the physical claim
 
-No single mechanism here is new: continuous-phase modulation, chirp-style Doppler tolerance, matched-filter integration, and component-wise soft decision all have established precedents. The claim is the combination — Doppler-invariant ratios landing on discrete coordinates, structural self-validation at zero marginal cost, and separable soft-decision components — with the 300-gate decoder making the digital side of the combination hardware-resident. Robustness is finite, quantified by the formulas above, and never exceeds the bounds that signal theory imposes.
+No single mechanism here is new: continuous-phase modulation, chirp-style Doppler tolerance, matched-filter integration, and component-wise soft decision all have established precedents. The claim is the combination — Doppler-invariant ratios landing on discrete coordinates, structural self-validation at zero marginal cost, and separable soft-decision components — with the combinational decoder making the digital side of the combination hardware-resident. Robustness is finite, quantified by the formulas above, and never exceeds the bounds that signal theory imposes.
 
 ## Empirical Validation
 
@@ -427,7 +427,7 @@ Streaming exposes the model's actual boundary. Each stream unit is a 16-bit symb
 Where the structural model carries a measured gain in a stream:
 
 - **Self-identifying symbols**: command, data, and event symbols are distinguished by axis structure, so a mixed stream needs no demultiplexing layer. A raw bitstream carries no type information at all.
-- **In-stream axis filtering**: the receiver can filter or demux by axis values at hardware speed (300-gate decoder), a capability raw streams do not provide.
+- **In-stream axis filtering**: the receiver can filter or demux by axis values at hardware speed (478-cell decoder), a capability raw streams do not provide.
 - **Idempotent command resync**: in a fixed-N command convention, any valid symbol can restart a command, with no sequence state to reconcile.
 - **Deterministic processing delay**: per-symbol digital cost is fixed, though raw streams share this property.
 
@@ -447,7 +447,7 @@ The honest limits follow from the same structure:
 | Parser required | Yes | Yes | Yes | Yes | **No** |
 | Latency per message | µs–ms | µs | ms | ms | **<10 ns digital (physical excluded)** |
 | Deterministic validation | No | No | No | No | **Yes** |
-| Hardware acceleration | Limited | Limited | Limited | Limited | **300-gate decoder** |
+| Hardware acceleration | Limited | Limited | Limited | Limited | **478-cell decoder** |
 | Per-message energy | High | Medium | Medium | Medium | **10–100× lower** |
 | Medium independence | No | No | No | No | **Yes (RF, light, sound, any)** |
 
@@ -463,9 +463,9 @@ The interaction pattern differs on a separate axis. NDN is content-centric and s
 
 ## Hardware Acceleration
 
-The Tagma Signal decoder is a combinational circuit of approximately 300 gates that validates a 16-bit coordinate and extracts its structural components (initial, medial, final) in a single cycle. For transmission, the same decoder can be placed at the receiving side of any physical medium. It validates the incoming 16-bit values and reconstructs the coordinate path without any software involvement. The result is a hardware-accelerated signal layer where the cost of receiving a message is the cost of a single combinational gate delay.
+The Tagma Signal decoder is a combinational circuit that validates a 16-bit coordinate and extracts its structural components (initial, medial, final) in one clock at the supported clock constraint. The shift-subtract structure is 206 generic cells (232 as two-input gates); the multiply-shift structure that closes the board clock is 478 generic cells (588 as two-input gates). For transmission, the same decoder can be placed at the receiving side of any physical medium. It validates the incoming 16-bit values and reconstructs the coordinate path without any software involvement. The result is a hardware-accelerated signal layer where the cost of receiving a message is the combinational decode path at the supported clock.
 
-On the transmission side, the same 300-gate decoder can be used to encode messages into coordinate paths directly from the application. The encoding cost is the same as the validation cost: 0.39 ns per coordinate. This makes Tagma Signal a fully symmetric, hardware-accelerated signal primitive.
+On the transmission side, the same combinational decoder can be used to encode messages into coordinate paths directly from the application. The encoding cost is the same as the validation cost: 0.39 ns per coordinate. This makes Tagma Signal a fully symmetric, hardware-accelerated signal primitive.
 
 ## Cryptographic Boundaries
 
@@ -487,7 +487,7 @@ The core transmission primitives are implemented in Rust and can be simulated on
 
 **Phase 2: Physical medium integration.** The transmission path is ported to specific physical media: RF modules (LoRa, BLE, 802.15.4), optical transceivers (SFP, Li-Fi), and acoustic transducers. This phase will measure and replace the $T_{\text{physical}}$ model parameter with empirical data.
 
-**Phase 3: Hardware acceleration.** The 300-gate decoder is integrated into the receiving path of custom hardware, enabling sub-nanosecond validation at the physical layer.
+**Phase 3: Hardware acceleration.** The 478-cell decoder is integrated into the receiving path of custom hardware, enabling sub-nanosecond validation at the physical layer.
 
 ## The Closing Question
 

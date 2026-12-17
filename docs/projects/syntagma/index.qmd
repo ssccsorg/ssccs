@@ -43,9 +43,9 @@ Every system today pays a structural cost: finding data. Whether through hash ta
 
 ## Overview
 
-synTagma[^syntagma] is a spatial coordinate space computing system. Its core primitive, [Tagma](/projects/syntagma/tagma/), is a 16-bit coordinate embedded in a fixed Unicode block (U+AC00--U+D7AF) that replaces hash-based addressing with direct structural addressing. The block sits in the Unicode Basic Multilingual Plane (BMP), so one character is one UTF-16 code unit: one u16, one register, one SRAM word. Every valid 16-bit value is simultaneously a 1-D address (Unicode code point), a 3-D coordinate (Axis 0, Axis 1, Axis 2), and a displayable Unicode character.[^hangul-block] This triple interpretation enables hash-less content addressing with zero collision probability and single-cycle combinational decoding at an estimated ~300 gates[^spec-status].
+synTagma[^syntagma] is a spatial coordinate space computing system. Its core primitive, [Tagma](/projects/syntagma/tagma/), is a 16-bit coordinate embedded in a fixed Unicode block (U+AC00--U+D7AF, with the composition range U+AC00--U+D7A3) that replaces hash-based addressing with direct structural addressing. The block sits in the Unicode Basic Multilingual Plane (BMP), so one character is one UTF-16 code unit: one u16, one register, one SRAM word. Every valid 16-bit value is simultaneously a 1-D address (Unicode code point), a 3-D coordinate (Axis 0, Axis 1, Axis 2), and a displayable Unicode character.[^hangul-block] This triple interpretation enables hash-less content addressing with zero collision probability and a combinational decoder that closes in one clock at the documented clock constraint (478 generic cells, 588 two-input gates for the multiply-shift structure)[^spec-status].
 
-synTagma is a full-stack computing system built on this primitive. At the core, Tagma provides the atomic coordinate: a 16-bit value with closed-form three-axis composition and single-cycle combinational decoding. On top of the core, a family of coordinate-space data structures realizes the addressing model in software: a hashless key-value map that stores and retrieves entries by coordinate, a spatial query layer that turns axis algebra into proximity, bounding-box, and distance operations, and a range of direct-address and tree-backed space types that scale from a 22 KB no-allocator array to terabyte-scale mapped spaces. A security layer binds authority, integrity, audit, and channel guarantees to the coordinate structure, and a self-validating compositional encoding (Base11172) provides serialization for storage and transport. The same primitive is realized in hardware as a combinational RTL decoder, verified exhaustively against the Rust reference and carried through FPGA and standard cell flows. Above all of these, the coordination layer extends the arithmetic across physical topologies: each axis of a multi-Coord coordinate can reside on a different node, and because each axis is independently stored and accessed, no distributed consensus is required.
+synTagma is a full-stack computing system built on this primitive. At the core, Tagma provides the atomic coordinate: a 16-bit value with closed-form three-axis composition and a combinational decoder that closes in one clock at the documented clock constraint. On top of the core, a family of coordinate-space data structures realizes the addressing model in software: a hashless key-value map that stores and retrieves entries by coordinate, a spatial query layer that turns axis algebra into proximity, bounding-box, and distance operations, and a range of direct-address and tree-backed space types that scale from a 22 KB no-allocator array to terabyte-scale mapped spaces. A security layer binds authority, integrity, audit, and channel guarantees to the coordinate structure, and a self-validating compositional encoding (Base11172) provides serialization for storage and transport. The same primitive is realized in hardware as a combinational RTL decoder, verified exhaustively against the Rust reference and carried through FPGA and standard cell flows. Above all of these, the coordination layer extends the arithmetic across physical topologies: each axis of a multi-Coord coordinate can reside on a different node, and because each axis is independently stored and accessed, no distributed consensus is required.
 
 ## Tagma core primitive
 
@@ -55,9 +55,9 @@ Three structural properties make the coordinate an address:
 - **Contiguity of the valid range** 11,172 consecutive values from U+AC00, so the offset is a single subtraction and the space is a flat array.
 - **BMP membership** one character is one UTF-16 code unit, so the coordinate is one u16, one register, one SRAM word.
 
-The Unicode stability policy keeps these constants durable; the general Tagma mechanism extends beyond the BMP with the N-dimensional machinery (CoordPath, base11172, CoordSpace2). No other Unicode character range combines the three structural properties: the block U+AC00--U+D7AF is the only one that does. The full account is in the [software implementations](/projects/syntagma/software/).
+The Unicode stability policy keeps these constants durable; the general Tagma mechanism extends beyond the BMP with the N-dimensional machinery (CoordPath, base11172, CoordSpace2). No other Unicode character range combines the three structural properties: the block U+AC00--U+D7AF, with 11,172 composed syllables in U+AC00--U+D7A3, is the only one that does. The full account is in the [software implementations](/projects/syntagma/software/).
 
-The core Tagma coordinate is defined by the composition formula (ISO/IEC 10646) for block U+AC00--U+D7AF:
+The core Tagma coordinate is defined by the composition formula (ISO/IEC 10646) for the composed range U+AC00--U+D7A3:
 
 $$C(i,m,f) = \text{U+AC00} + 588i + 28m + f, \quad 0 \leq i < 19,\; 0 \leq m < 21,\; 0 \leq f < 28$$
 
@@ -69,7 +69,7 @@ Of 65,536 representable 16-bit states, 11,172 satisfy this formula. The remainin
 |----------|-------|
 | Coordinate space | 19 (Axis 0) x 21 (Axis 1) x 28 (Axis 2) = **11,172** valid 16-bit values |
 | Invalidity margin | 54,364 of 65,536 states are structurally invalid (hardware-detectable) |
-| 1-D interpretation | Unicode code point U+AC00--U+D7AF (character encoding) |
+| 1-D interpretation | Unicode code point U+AC00--U+D7A3 (character encoding) |
 | 3-D interpretation | (Axis 0, Axis 1, Axis 2) coordinate (structural positioning) |
 | Display interpretation | Unicode character (debugging aid, zero exposure in the process) |
 
@@ -82,11 +82,11 @@ CoordPath composition extends the address space linearly with Coord count:
 | 10 | 30 | $2.69 \times 10^{40}$ | Exceeds 128-bit |
 | 19 | 57 | $1.94 \times 10^{77}$ | SHA-256 scale |
 
-The decoder extracts three axis fields from a 16-bit input in one combinational cycle: range check, field extraction (division by 588 and 28), and axis validation. Total gate count is approximately 300 gates in 28nm -- smaller than a single 32-bit multiplier.
+The decoder extracts three axis fields from a 16-bit input in a combinational path: range check, field extraction (constant multiply-shift division by 588 and 28), and axis validation. The shift-subtract structure is 206 generic cells (232 as two-input gates); the multiply-shift structure that closes the board clock is 478 generic cells (588 as two-input gates).
 
 ## What problem Tagma solves
 
-Hash-based identity generation costs approximately 10,000 gates and 64-75 cycles per operation. The Tagma decoder replaces this with approximately 300 gates and one cycle -- a 30x reduction in hardware cost and a 64-75x reduction in latency.
+Hash-based identity generation costs approximately 10,000 gates and 64-75 cycles per operation. The Tagma decoder replaces this with 478-588 gates for the multiply-shift structure (206-232 for the shift-subtract variant) and one clock at the documented clock constraint -- a 17-21x reduction in hardware cost for the current decoder (about 30x for the smaller structure) and a 64-75x reduction in latency.
 
 For larger identifier spaces, Coords compose linearly. Each Coord adds a factor of 11,172 to the addressable space (see benchmark table for addressable space per variant).
 
