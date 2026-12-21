@@ -74,7 +74,7 @@ format:
 
 :::{#content}
 
-neXus is a peer-to-peer state fabric on which heterogeneous systems (servers, agents, edge devices, data centers, and human-operated terminals) join the same board through a single lightweight binary, *nex*. Every attached node speaks the same coordinate-addressed[^synTagma] I/O[^chton] interface, regardless of its internal architecture. There is no hierarchy: any node can observe, act, or coordinate, and the fabric itself provides the shared blackboard. Identity resolves by arithmetic, and a filter resolves through the structural index; the network scales without a central orchestrator. This whitepaper specifies the FIH (Fact, Intent, Hint) record model, the coordinate identity, the runtime, and the verified behavior of the reference implementation, marking established results and open questions.
+neXus is a peer-to-peer state fabric on which heterogeneous systems (servers, agents, edge devices, data centers, and human-operated terminals) join the same board through a single lightweight runtime, *nex*. Every attached node speaks the same coordinate-addressed[^synTagma] I/O[^chton] interface, regardless of its internal architecture. There is no hierarchy: any node can observe, act, or coordinate, and the fabric itself provides the shared blackboard. Identity resolves by arithmetic, and a filter resolves through the structural index; the network scales without a central orchestrator. This whitepaper specifies the FIH (Fact, Intent, Hint) record model, the coordinate identity, the runtime, and the verified behavior of the reference implementation, marking established results and open questions.
 
 :::
 
@@ -89,9 +89,9 @@ neXus is a peer-to-peer state fabric on which heterogeneous systems (servers, ag
 
 Generative agents, cloud functions, edge sensors, and human operators each speak different protocols and store state in incompatible backends. Coordinating across them typically requires a central orchestrator, an indexing layer, or a translation gateway, each adding latency, cost, and a single point of failure.
 
-neXus replaces the gateway with a fabric. Any software that can attach to a storage backend or an agent becomes a peer, speaking the same FIH interface. nex is the universal attachment point: a binary that runs unchanged on Wasm, microcontrollers, cloud VMs, and bare metal. Once attached, the backend becomes a blackboard; the agent becomes a peer. There is no master, no slave, no orchestrator, only a network of observers and actors where the observer is also an actor, and the actor is also an observer.
+neXus replaces the gateway with a fabric. Any software that can attach to a storage backend or an agent becomes a peer, speaking the same FIH interface. nex is the universal attachment point: one runtime that runs unchanged on Wasm, microcontrollers, cloud VMs, and bare metal. Once attached, the backend becomes a blackboard; the agent becomes a peer. There is no master, no slave, no orchestrator, only a network of observers and actors where the observer is also an actor, and the actor is also an observer.
 
-The effect is a flat ecosystem: a sensor node can write Facts, a data center can read them, an agent can propose an Intent, and a human-operated system can apply Hints, all through the same coordinate-addressed I/O. Because identity is spatial (coordinate, not hash) and records are immutable, the cost of resolving a record by identity is independent of the number of records, and the cost of coordinating across nodes scales with the number of attachments, not with the amount of data. The reference code is published under Apache License 2.0[^repo]. Where a claim is a hypothesis rather than a measured result, it is labeled as such.
+The effect is a flat ecosystem: a sensor node can write Facts, a data center can read them, an agent can propose an Intent, and a human-operated system can apply Hints, all through the same coordinate-addressed I/O. Because identity is spatial (coordinate, not hash) and records are immutable, the cost of resolving a record by identity is independent of the number of records, and the cost of coordinating across nodes scales with the number of attachments, not with the amount of data. The reference implementation is pre-release and its source is not yet published. Where a claim is a hypothesis rather than a measured result, it is labeled as such.
 
 ## Model {#sec-model}
 
@@ -146,7 +146,7 @@ digraph NexModel {
 
 ### The Minimal Skeleton and Computation as Record {#sec-skeleton}
 
-As the first program in a new language is often a calculator, `nex-calc`[^nexcalc] is the calculator of neXus: deliberately slow, and a minimal core proof. `put 3` writes a Fact at a coordinate, `put 5` writes another, `add` creates an Intent that is a directional vector between Facts, and `resolve` traverses from Fact to Intent to Fact and produces a new persistent Fact. The algebraic shape of the skeleton is
+As the first program in a new language is often a calculator, the conformance calculator[^nexcalc] is the calculator of neXus: deliberately slow, and a minimal core proof. Writing a value creates a Fact at a coordinate, and an operation traverses from Fact to Intent to Fact and produces a new persistent Fact. The algebraic shape of the skeleton is
 
 $$ F \times I \times H \rightarrow F' , $$
 
@@ -323,7 +323,7 @@ Absence and emptiness are different answers and a reader keeps them apart. A pee
 
 ## Storage Architecture {#sec-storage}
 
-The storage architecture applies one principle at two boundaries: *storage down, semantics up*. Low-level storage and I/O move outward to the external chton project at the crate boundary, and record bodies, identity, and relationships move to application-owned record maps at the internal layer-2 boundary. What remains inside the core is semantics: the FIH lifecycle, the conflict guard, the inverse index, the structural filter index, deterministic replay, and per-channel partition scans.
+The storage architecture applies one principle at two boundaries: *storage down, semantics up*. Low-level storage and I/O move outward to the external chton project at the external boundary, and record bodies, identity, and relationships move to application-owned record maps at the internal layer-2 boundary. What remains inside the core is semantics: the FIH lifecycle, the conflict guard, the inverse index, the structural filter index, deterministic replay, and per-channel partition scans.
 
 ### The Layer-2 Restructure {#sec-storage-l2}
 
@@ -364,13 +364,13 @@ digraph StorageLayout {
         FileIo [label="file backend", fillcolor="#ffffff"];
     }
 
-    Records -> EntityStore [style=dashed, label="re-exported"];
+    Records -> EntityStore [style=dashed, label="storage boundary"];
     Records -> FileIo [style=dashed];
 }
 """)
 ```
 
-At the crate boundary the `EntityStore` trait family and the `CoordMapStoreIo` file backend are owned by chton and re-exported by the `fih` crate so that consumers keep a stable crate path. The re-export is a compatibility shim: it fixes the public path, not the coupling, and dependency drift between the two repositories is an accepted coordination cost.
+At the boundary, the store backends and the file-backed IO surface belong to the chton layer, while the fih layer keeps the stable public contract that consumers name. The separation fixes the contract rather than the implementation, and drift between the layers is an accepted coordination cost.
 
 ### Storage Primitives and Tiers {#sec-storage-primitives}
 
@@ -384,7 +384,7 @@ The store surface consists of three pure synchronous primitives with a zero-asyn
 
 Compare-and-swap is the only coordination primitive; it is supplied by whatever the backend offers (SQLite WAL, a blockchain, or an object store). Storage is tiered: hot records use object compare-and-swap, warm records use key-value, and cold records use blobs with an advancing flush cursor, optionally composed through a composite cold-storage layer.
 
-Asynchronous runtimes (browser workers, Cloudflare Workers, canisters) cannot host the synchronous core directly. The AsyncStorage bridge hydrates the backend into memory, runs the synchronous core against dirty-tracked buffers, and drains only the mutated keys back through the async boundary. The same core files serve synchronous native builds and asynchronous hosted builds without modification, and the hosted instances exercise it at the storage boundary, where the record layer's own tests pass with no core file changed.
+Asynchronous runtimes (browser workers, Cloudflare Workers, canisters) cannot host the synchronous core directly. The AsyncStorage bridge hydrates the backend into memory, runs the synchronous core against dirty-tracked buffers, and drains only the mutated keys back through the async boundary. The same core serves synchronous native builds and asynchronous hosted builds without modification, and the hosted instances exercise it at the storage boundary with the record layer unchanged.
 
 ### Memory Bound {#sec-storage-memory}
 
@@ -454,13 +454,13 @@ digraph PeerBlackboard {
 """)
 ```
 
-### The Daemon Layer: nexd and nex-server {#sec-nexd}
+### The Daemon Layer: Supervisor and Engine {#sec-nexd}
 
-Execution is split into two processes with different responsibilities. `nex-server` is the blackboard engine: it owns the FIH state and answers record operations. `nexd` is a pure supervisor: it spawns `nex-server` as a managed child, waits for its socket, respawns it after a crash with the original command, and terminates it with SIGTERM and a bounded wait on shutdown. The two processes communicate over Unix domain sockets with line-delimited JSON-RPC 2.0, one object per line. The blackboard socket defaults to `/tmp/nex-server.sock` and the supervisor socket to `/tmp/nexd.sock`, each overridable by environment.
+Execution is split into two processes with different responsibilities. A blackboard engine owns the FIH state and answers record operations. A pure supervisor spawns the engine as a managed child, waits for its endpoint, respawns it after a crash with the original command, and terminates it on shutdown with a bounded wait. The two communicate over a local endpoint, and the wire contract is the boundary between them.
 
 ```{python}
 #| label: fig-nexd
-#| fig-cap: "nexd runs three concurrent subsystems above the shared blackboard engine."
+#| fig-cap: "The supervisor runs three concurrent subsystems above the shared blackboard engine."
 dot("""
 digraph Nexd {
     rankdir=LR;
@@ -468,10 +468,10 @@ digraph Nexd {
     edge [fontsize=8];
 
     subgraph cluster_nexd {
-        label="nexd (supervisor)";
+        label="supervisor";
         style=filled; fillcolor="#eef4ee";
 
-        Ipc [label="IPC server\nJSON-RPC over Unix socket", fillcolor="#dff1f9"];
+        Ipc [label="IPC server\nlocal endpoint", fillcolor="#dff1f9"];
         Sched [label="Scheduler\nOODA tick, heartbeat watch\nstale Intent eviction", fillcolor="#fff7d6"];
         Pm [label="Process manager\nspawn, monitor, kill", fillcolor="#ffe9d2"];
 
@@ -479,17 +479,17 @@ digraph Nexd {
         Sched -> Pm;
     }
 
-    Server [label="nex-server\nblackboard engine\nFIH state", shape=cylinder, fillcolor="#d8f0e0"];
+    Server [label="blackboard engine\nFIH state", shape=cylinder, fillcolor="#d8f0e0"];
     Agents [label="external agents\nnex-* applications", fillcolor="#efe1f5"];
 
     Ipc -> Server [label="FIH calls"];
-    Agents -> Ipc [label="JSON-RPC"];
+    Agents -> Ipc [label="requests"];
     Pm -> Server [style=dashed, label="supervises"];
 }
 """)
 ```
 
-The supervisor exposes three responsibilities: local IPC for clients, an OODA scheduler that monitors heartbeats and evicts stale Intents, and a process manager for agent applications. FIH methods are forwarded verbatim to `nex-server` through the client SDK; supervision methods (`spawn_agent`, `list_agents`, `kill_agent`) are handled locally. `nexd` keeps no compile-time dependency on the blackboard engine; the wire contract is the boundary, and a change to a method name, parameter, or error code is a breaking change to the protocol.
+The supervisor exposes three responsibilities: local IPC for clients, an OODA scheduler that monitors heartbeats and evicts stale Intents, and a process manager for agent applications. FIH methods are forwarded to the blackboard engine; supervision methods are handled locally. The supervisor keeps no compile-time dependency on the engine; the wire contract is the boundary, and a change to a method name, parameter, or error code is a breaking change to the protocol.
 
 ### The Five-Layer System Architecture {#sec-five-layers}
 
@@ -511,7 +511,7 @@ The posture of the runtime follows six principles.
 
 - Peer runtime, not a platform: no marketplace, no extension rent, and no central gatekeeper; a producer runs nex on its own infrastructure and decides what its work is worth.
 - Local responsibility: a peer owns the records on its own medium, applies its own writes, and reports a write it could not commit. Its failure is a gap in the fabric rather than a fault in shared state, which holds the blast radius to one node.
-- Engine-agnostic and zero lock-in: synchronization endpoints isolate the system from specific backends, and every component is replaceable with an open equivalent, with dependency drift between the two repositories accepted as a coordination cost (see @sec-boundaries).
+- Engine-agnostic and zero lock-in: synchronization endpoints isolate the system from specific backends, and every component is replaceable, with drift between layers accepted as a coordination cost (see @sec-boundaries).
 - Research-first: the system is optimized for the cycle of hypothesize, validate, and publish, across digital and physical domains.
 - Boundaryless by design: physical-digital extension is a consequence of the engine-agnostic pattern, not an architectural rewrite.
 - Invisible infrastructure: nex is measured by the success of the instances built on it; each instance is a standalone project with its own identity and an implicit nex extension.
@@ -554,7 +554,7 @@ The 16-bit coordinate space contains $65{,}536$ values, of which exactly $11{,}1
 
 ### Adversarial Simulation {#sec-verify-sim}
 
-The simulator and the verification suite it drives are part of the implementation and are kept with it. The simulator carries the same core traits as the production backends at two depths: at the trait level against a reference storage runtime, and across the async boundary through an HTTP emulation of hosted worker I/O. It emits a violation matrix, a signed proof artifact, and Hint generation. Seven attack scenarios define what it exercises.
+The simulator and the verification suite it drives are part of the pre-release reference implementation. The simulator exercises the same record semantics as the production backends at two depths: against a reference storage runtime and across the asynchronous boundary through an emulation of hosted worker I/O. It emits a violation matrix, a signed proof artifact, and Hint generation. Seven attack scenarios define what it exercises.
 
 - Direct free-riding: reading without contributing.
 - Evasive free-riding: contributing minimal or duplicated content.
@@ -573,15 +573,15 @@ Four game-theoretic scenarios define the acceptance thresholds.
 | Generous forgiveness | repeated play | cooperation rate above 0.6 |
 | FIH intent lifecycle | repeated play | honest completion above 0.7, false conclusion below 0.1 |
 
-The same FIH domain recurrence maps the simulator to ExaVerif: both reduce a target to a FIH record set and evaluate constraints over it, so the simulator's core traits are the verification engine's core traits.
+The same FIH domain recurrence maps the simulator to ExaVerif: both reduce a target to a FIH record set and evaluate constraints over it, so the simulator and the verification engine share the same record and constraint model.
 
 ### The Exchange Contract {#sec-verify-proof}
 
-The proof sketch reduces the coordination surface to a single function, `exchange(session_token, query_spec)`, under a rule that reading requires writing: provided data commits as Facts before search results are returned, and no read-only fact endpoint exists at the function level, which makes free-riding structurally impossible at that boundary. The oracle problem is addressed by execution as proof: an observer signs the act it performs, and the signature is carried in the record. The threat model covers free-riding, data poisoning, and governance collapse. Status is a design-level draft; implementation is scheduled after the core protocol stabilizes.
+The proof sketch reduces the coordination surface to a single exchange operation under a rule that reading requires writing: provided data commits as Facts before search results are returned, and no read-only fact endpoint exists at that boundary, which makes free-riding structurally impossible. The oracle problem is addressed by execution as proof: an observer signs the act it performs, and the signature is carried in the record. The threat model covers free-riding, data poisoning, and governance collapse. Status is a design-level draft; implementation is scheduled after the core protocol stabilizes.
 
 ### OS-less and Portability Verification {#sec-verify-osless}
 
-The core compiles for environments without an operating system. The Wasm build is exercised in CI, the core time and file abstractions are narrowed to two traits, `Now` and `FileIo`, and the coordinate core builds with `no_std`. The OS-less profile is the bound on the runtime surface: the same record semantics that run on a server also run where an operating system cannot, and the remaining work is a bare-metal launcher rather than a change to the record layer. The constrained profile drops the structural filter index, which is a build feature, and reads the volume a page of keys at a time, holding a page and one record; both shapes are exercised in CI.
+The core compiles for environments without an operating system. The Wasm build is exercised, the core time and file boundaries are narrowed to minimal abstractions, and the coordinate core builds without a standard library. The OS-less profile is the bound on the runtime surface: the same record semantics that run on a server also run where an operating system cannot, and the remaining work is a bare-metal launcher rather than a change to the record layer. The constrained profile drops the structural filter index and reads the volume a page of keys at a time, holding a page and one record; both shapes are verified.
 
 What the profile establishes is a property of the record layer: the semantics carry no operating-system dependency, and a device-class read is bounded. A persistent deployment on a part needs more than that property. It needs an on-medium format, an index held on the medium, recovery after an interrupted write, and a callable surface for firmware. Those belong to a deployment rather than to the record layer, and they are outside the scope of this document.
 
@@ -589,7 +589,7 @@ What the profile establishes is a property of the record layer: the semantics ca
 
 The figures in this section describe the reference node, and they are indicative rather than predictive. They show that the structural properties the model claims hold in a running implementation. The reference node keeps records in memory on the simulation I/O backend, so it is not the medium a service uses: a deployment materializes the same coordinate space through the IO layer that chton defines, and that medium decides what a service costs. Performance therefore belongs to the layer a deployment chooses, and the numbers below are meaningful as within-run comparisons.
 
-Runs execute on a single ARMv8.4-A core at 3.2 GHz in release mode, Criterion-based, sample size ten, median reported, synchronously in memory with one flush boundary per workload: 50,000 facts across 50 origins and 20 creators for the core runs, a controlled 10-day by 10-origin by 10-creator grid for the scale runs, and the real embedded document manifest for the lifecycle runs. Some compare the restructured index against a previous ceiling, others the structural filter against a record-map scan, and the two result sets are asserted equal by the test. The measurement harness and its records are kept with the implementation.
+Runs execute on a single ARMv8.4-A core at 3.2 GHz in release mode, Criterion-based, sample size ten, median reported, synchronously in memory with one flush boundary per workload: 50,000 facts across 50 origins and 20 creators for the core runs, a controlled 10-day by 10-origin by 10-creator grid for the scale runs, and the real embedded document manifest for the lifecycle runs. Some compare the restructured index against a previous ceiling, others the structural filter against a record-map scan, and the two result sets are asserted equal by the test. The measurement harness and its records are part of the pre-release reference implementation and are not yet published.
 
 ### Identity Lookup and Tree Walk {#sec-perf-identity}
 
@@ -711,16 +711,16 @@ digraph Ecosystem {
 
 The conformance skeleton is the model in its smallest form and the only instance this document leans on. Every number is a Fact, every operator is an Intent, and every constraint is a Hint, so the calculator reduces computation to $F \times I \times H \to F'$ and establishes that nothing else is needed. It is deliberately inefficient: its value is conformance rather than throughput, and the properties it demonstrates are the properties a complex design must preserve.
 
-The remaining instances are recorded with their platform, their source, and their status in the repository catalog rather than here, and this document states them at the level of what they show: the same records answer on a hosted runtime, in a canister, inside a person's editor, on a field controller, and in a verification engine. A named prototype dates a claim to the prototype, and the claim this document makes is about the model.
+The remaining instances are recorded with their platform and status in the project catalog rather than here, and this document states them at the level of what they show: the same records answer on a hosted runtime, in a canister, inside a person's editor, on a field controller, and in a verification engine. A named prototype dates a claim to the prototype, and the claim this document makes is about the model.
 
 Bindings mirror the core: Rust is native, C and C++ are planned, a Python prototype exists, and Node is planned. Hosted deployments demonstrate that the same core serves serverless workers, canisters, and native daemons without code changes to the record layer.
 
 ## Boundaries {#sec-boundaries}
 
-The following limits are explicit, and several of them are deliberate design decisions documented in the repository.
+The following limits are explicit, and several of them are deliberate design decisions documented in the project record.
 
 - Coordinates give ordering and addressing, not preimage resistance. The content hash is retained in the record as evidence; identity claims are scoped to structure, and cryptographic claims are scoped to the hash.
-- The conflict guard lives on the `submit_fact` path. A direct writer that bypasses submission can place a record at an occupied coordinate; id stability is documented on the placement function and asserted in debug builds, and conforming applications derive identity from content. A fresh id is an O(1) record-map miss and does not pay the guard.
+- The conflict guard sits on the record submission path. A direct writer that bypasses submission can place a record at an occupied coordinate; identity stability is part of the contract, and conforming applications derive identity from content. A fresh id is an O(1) record-map miss and does not pay the guard.
 - Bulk import is a documented restore operation that overwrites. It is the migration path for whole-storage import and intentionally does not run conflict-checked per-record submission.
 - The change from six-coordinate to twenty-coordinate identity is breaking, and pre-1.0 data requires re-ingestion through the semantic layer rather than an in-place migration.
 - Recording everything is expensive. The skeleton is a reference, not a product; the claim is that the record is the value, and the cost must be measured. The measurements in this document are the beginning of that accounting, not its end.
@@ -728,7 +728,7 @@ The following limits are explicit, and several of them are deliberate design dec
 - The learning extension is a hypothesis with a falsifiable program, not a result. Path accumulation may fail on representational grounds against stochastic optimization.
 - The on-chain governance economy is staged: write admission, constraint evaluation, and evidence chains are implemented; consensus, ordering, and the adversary model sit above the record layer, in the same place the FIH lifecycle lives.
 - The structural advantage requires a bounded prefix. A creator-only query that cannot bind the leading origin axis cannot prune the tree: at one million facts the tree walk (381 ms) is slower than the record-map scan (108 ms). Queries should bind high-cardinality leading axes, typically time or origin.
-- The aether transport layer is outside the verified scope of the repository and is treated as conjecture until it has concrete content.
+- The aether transport layer is outside the verified scope of this work and is treated as conjecture until it has concrete content.
 - The twenty-coordinate identity is an encoding of a digest, not a set of semantic axes; axis queries apply to the six-coordinate domain identity only.
 
 ## Related Work {#sec-related}
@@ -750,13 +750,13 @@ A separate axis of comparison is the orchestration harness. Recent agent framewo
 
 The difference is not throughput but control. A harness composes a fixed sequence and is therefore deterministic by construction, which is its strength for reproducible single workflows; neXus does not sequence observers and cannot guarantee a step order, which is its strength for open-ended concurrent accumulation. The two are complementary: a harness may run inside an observer, and the trace that observer leaves is recorded as Facts like any other, but the harness does not become the coordination medium of the fabric.
 
-The ledger direction of the project follows from the same record layer: a twenty-coordinate identity is a full-injective encoding of a 256-bit digest, `rebuild_cache` is the seed of offline state reconstruction, and per-channel partition scans are the seed of multi-channel semantics. The framework of stigmergic coordination grounded in distributed ledger state has a published formal counterpart[^ledger]. Consensus, ordering, and optional propagation are application-layer programs over the record layer; they are not yet part of the core.
+The ledger direction of the project follows from the same record layer: a twenty-coordinate identity is a full-injective encoding of a 256-bit digest, deterministic cache reconstruction is the seed of offline state reconstruction, and per-channel partition scans are the seed of multi-channel semantics. The framework of stigmergic coordination grounded in distributed ledger state has a published formal counterpart[^ledger]. Consensus, ordering, and optional propagation are application-layer programs over the record layer; they are not yet part of the core.
 
 A landscape catalog of roughly sixty external systems, spanning knowledge-graph construction, autonomous research, GraphRAG, and curation, is maintained in the project documentation as the reference survey for the retrieval and agent layers[^refs].
 
 ## Status and Roadmap {#sec-status}
 
-The record layer and the runtime are implemented. The workspace is split into core, FIH, storage, and application crates; the last proprietary storage backend has been removed; the runtime is separated into a blackboard engine (`nex-server`) and a pure supervisor (`nexd`) with a formalized wire contract; and the governance primitives of write admission, constraint evaluation, and evidence chains operate in the core. Gap and contradiction detectors record idempotent Facts. The OS-less profile is verified in CI. The simulator passes phases 0 through 3.
+The record layer and the runtime are implemented. The implementation is split into core, FIH, storage, and application layers; the last proprietary storage backend has been removed; the runtime is separated into a blackboard engine and a pure supervisor with a formalized wire contract; and the governance primitives of write admission, constraint evaluation, and evidence chains operate in the core. Gap and contradiction detectors record idempotent Facts. The OS-less profile is verified. The simulator passes phases 0 through 3.
 
 The roadmap, in the order the project publishes it:
 
@@ -783,7 +783,7 @@ The distinction between what is established and what is conjectured is maintaine
 
 ## Appendices {.unnumbered}
 
-The appendices carry the detailed specifications that the main text summarizes. Each appendix is self-contained and cites the repository files that define the contract.
+The appendices carry the detailed specifications that the main text summarizes. Each appendix is self-contained and states its contract directly.
 
 ```{=latex}
 \appendix
@@ -841,61 +841,17 @@ The synchronous core exposes three primitives.
 
 The tier model: hot state on object compare-and-swap, warm state on key-value, cold state on blobs with an advancing flush cursor. Composite cold storage layers Parquet or DuckDB under the same interface.
 
-The AsyncStorage bridge runs in four steps: hydrate the backend into memory, run the synchronous core on dirty-tracked buffers, drain only mutated keys, and flush through the async boundary. Core source files are shared between native and hosted builds.
+The AsyncStorage bridge hydrates the backend into memory, runs the synchronous core on dirty-tracked buffers, drains only mutated keys, and flushes through the async boundary. The same core serves native and hosted builds.
 
-Crate boundary re-exports that keep consumer paths stable:
+At the boundary, the store backends and the file-backed IO surface belong to the chton layer, while the fih layer keeps the stable public contract that consumers name.
 
-- `chton::store`: `CoordEntityStore`, `EntityStore`, `MapEntityStore`, `MemoryEntityStore`
-- `chton::io`: `CoordMapStoreIo` file backend
-
-Core semantics that remain in the `fih` crate: the conflict guard on submission, the occupancy lookup, the inverse index from a Fact to the Intents that cite it, the structural filter index, deterministic replay, and per-channel partition scans.
+Core semantics that remain in the record layer: the conflict guard on submission, the occupancy lookup, the inverse index from a Fact to the Intents that cite it, the structural filter index, deterministic replay, and per-channel partition scans.
 
 ## Wire Protocol Reference {#sec-appendix-wire}
 
-Transport: Unix domain sockets, line-delimited JSON-RPC 2.0, one object per line, no version field in the message.
-
-| Endpoint | Default path | Environment |
-|----------|--------------|-------------|
-| nex-server (blackboard engine) | /tmp/nex-server.sock | NEX_SOCKET_PATH |
-| nexd (supervisor) | /tmp/nexd.sock | NEXD_SOCKET_PATH |
-
-Error codes:
-
-| Code | Meaning |
-|------|---------|
-| -32602 | invalid params |
-| -32601 | method not found |
-| -32000 | internal error |
-| -32001 | not found |
-| -32002 | conflict, for example duplicate id with different content hash |
-| -32003 | forbidden, for example an Intent without a Fact reference |
-
-Blackboard methods on nex-server (id values are canonical coordinates):
-
-| Method | Parameters | Result |
-|--------|------------|--------|
-| write_fact | origin, content, creator | fact id |
-| read_state | none | facts, intents, hints |
-| read_state_struct | none | state structure with empty content |
-| read_fact | id | fact |
-| read_intent | id | intent |
-| read_hint | id | hint |
-| write_intent | from_facts, description, creator | intent id |
-| claim_intent | id, agent | ok |
-| heartbeat_intent | id, agent | ok |
-| release_intent | id, agent | ok |
-| conclude_intent | id, result | resulting fact |
-| write_hint | id, content, creator | ok |
-
-Supervisor methods on nexd forward FIH methods verbatim and handle locally:
-
-| Method | Parameters | Result |
-|--------|------------|--------|
-| spawn_agent | command, args | pid, command |
-| list_agents | none | agents with pid and command |
-| kill_agent | pid | ok |
-
-The contract is stable: a change to a method name, parameter, or error code is breaking and must be updated in the client SDK together with the protocol document.
+The runtime exposes its record operations and its supervision operations over a local wire contract.
+The contract is stable: a change to a method name, parameter, or error code is breaking and must be
+updated in the client library together with the protocol document.
 
 ## Verification Scenario Catalog {#sec-appendix-verify}
 
@@ -911,11 +867,11 @@ The simulator exercises seven attack scenarios against the FIH lifecycle.
 | Replay | re-submitted action | idempotent identity semantics |
 | Sybil | multiple fake identities | origin and creator binding |
 
-Game-theoretic gates run in CI: basic cooperation over 200 turns requires tit-for-tat to outscore always-defect; evolutionary stability over 500 generations requires tit-for-tat to survive; generous forgiveness requires a cooperation rate above 0.6; the FIH lifecycle gate requires honest completion above 0.7 and false conclusions below 0.1.
+Game-theoretic gates run as part of verification: basic cooperation over 200 turns requires tit-for-tat to outscore always-defect; evolutionary stability over 500 generations requires tit-for-tat to survive; generous forgiveness requires a cooperation rate above 0.6; the FIH lifecycle gate requires honest completion above 0.7 and false conclusions below 0.1.
 
 ## Benchmark Notes {#sec-appendix-benchmarks}
 
-All figures in @sec-performance come from the reference node's own measurement harness, executed on a single ARMv8.4-A core at 3.2 GHz in release mode with the median of ten runs. The harness and its records are kept with the implementation rather than published here, and a deployment measures on the medium it chooses. Two structural properties explain the flatness: each leaf of the filter index covers 11,172 slots, and dense packing gives a lookup independent of record count. Figures compare the restructured index against recorded internal baselines, the pre-restructure ceiling or a hash index, not against an external benchmark. Methodology, fixture shapes, and measurement conventions are stated in @sec-performance.
+All figures in @sec-performance come from the reference node's own measurement harness, executed on a single ARMv8.4-A core at 3.2 GHz in release mode with the median of ten runs. The harness and its records are part of the pre-release reference implementation and are not yet published here, and a deployment measures on the medium it chooses. Two structural properties explain the flatness: each leaf of the filter index covers 11,172 slots, and dense packing gives a lookup independent of record count. Figures compare the restructured index against recorded internal baselines, the pre-restructure ceiling or a hash index, not against an external benchmark. Methodology, fixture shapes, and measurement conventions are stated in @sec-performance.
 
 ## Glossary {#sec-appendix-glossary}
 
@@ -928,18 +884,18 @@ All figures in @sec-performance come from the reference node's own measurement h
 | CoordId | ordered tuple of coordinates used as identity |
 | Structural filter index | axis-combination index mapping to id sets |
 | Conflict guard | content-hash check rejecting id collisions at commit |
-| rebuild_cache | deterministic replay of record maps and index |
-| scan_partition | per-channel record flow scan |
-| nexd | supervisor daemon |
-| nex-server | blackboard engine process |
+| Replay | deterministic reconstruction of record maps and index |
+| Partition scan | per-channel record flow scan |
+| Supervisor | daemon that manages the blackboard engine and agent processes |
+| Blackboard engine | process that owns the FIH state and answers record operations |
 | OODA scheduler | observe-orient-decide-act tick for heartbeats and eviction |
 | Stigmergy | indirect coordination through left traces |
 | eKG | episodic knowledge graph preserving temporal and provenance order |
 | ULHM | universal latent homeomorphic manifold verifier |
 | AsyncStorage bridge | hydrate-run-drain pattern for hosted runtimes |
 
-[^repo]: neXus reference repository, [github.com/ssccsorg/nexus](https://github.com/ssccsorg/nexus), Apache License 2.0.
-[^nexcalc]: `nex-calc` source, [github.com/ssccsorg/nexus/tree/main/apps/nex-calc](https://github.com/ssccsorg/nexus/tree/main/apps/nex-calc)
+[^repo]: The neXus reference implementation is pre-release and its source is not yet published.
+[^nexcalc]: The conformance calculator is part of the pre-release reference implementation and its source is not yet published.
 [^synTagma]: synTagma is the coordinate-space stack beneath the fabric: the Tagma whitepaper defines coordinate identity, and the reference implementation lives at [docs.ssccs.org/projects/syntagma](https://docs.ssccs.org/projects/syntagma)
 [^chton]: chton is the IO materialization layer: it lands the coordinate space onto physical origins (memory, file, signal, network) and provides the flat key-space IO surface that neXus backends implement; [docs.ssccs.org/projects/chton](https://docs.ssccs.org/projects/chton).
 [^ssccs]: SSCCS whitepaper, Scheme–Segment Composition Computing System, [ssccs.org/wp](https://ssccs.org/wp), DOI 10.5281/zenodo.18759106

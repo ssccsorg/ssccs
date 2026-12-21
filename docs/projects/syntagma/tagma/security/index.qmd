@@ -67,9 +67,7 @@ title_meta_items = {
         {"title": "Whitepapers", "link": "https://doi.org/10.5281/zenodo.21302508", "content": "Tagma", "icon": "bi bi-link"},
 
         {"title": "References", "link": "/projects/syntagma/tagma/", "content": "Primitive", "icon": "bi bi-link"},
-        {"title": "Code", "link": "https://github.com/ssccsorg/syntagma", "content": "GitHub", "icon": "bi bi-link"},
 
-        {"title": "Code", "link": "https://github.com/ssccsorg/syntagma/blob/main/sw/rust/benches/bench.rs", "content": "Benchmarks", "icon": "bi bi-link"},
     ],
 }
 ```
@@ -87,8 +85,8 @@ title_meta_items = {
 Coordination traffic in synTagma moves over structural paths: routing updates name target paths, resolvers exchange evidence, and the audit trail records what happened. tagma-sec is the security primitive layer that answers the accompanying questions: which principal may act on which path, whether the record is intact, whether the origin of an update can be denied, and what evidence remains. The layer provides integrity, authorization, audit, and non-repudiation over Tagma coordinate objects and coordination traffic. It claims no confidentiality from coordinate structure; confidentiality is delegated to the hybrid interface. The initial implementation covers specification milestones 1 to 4 with a legacy pattern as a reverse-verification mirror and the route-update workflow as the scenario contract.
 
 [^tagma]: Tagma Whitepaper: [docs.ssccs.org/projects/syntagma/tagma/](https://docs.ssccs.org/projects/syntagma/tagma/)
-[^syntagma]: synTagma repository: [Github (Pre-release, Apache 2.0)](https://github.com/ssccsorg/syntagma)
-[^spec]: Tagma Security Layer Specification: [github.com/ssccsorg/syntagma/blob/main/docs/spec/tagma-sec.md](https://github.com/ssccsorg/syntagma/blob/main/docs/spec/tagma-sec.md)
+[^syntagma]: synTagma is a pre-release project; its source is not yet published.
+[^spec]: Tagma Security Layer Specification (pre-release; source not yet published).
 
 ## Introduction {#sec-introduction}
 
@@ -202,7 +200,7 @@ The legacy pattern serves as the reverse-verification mirror: the same workflow 
 
 ## Benchmark Insights
 
-Every security scenario in this document is pinned by a unit test and quantified by a benchmark. The measured values come from the `sec` criterion group in `sw/rust/benches/bench.rs` (ARMv8.4-A at 3.2 GHz). The benchmarks answer the scenario questions in cost terms: replay detection costs 33 ns per seal, fail-closed rejection costs 3.1 ns, silent log tampering is detectable by a ~1 ns per entry chain walk, and denial of origin is settled by a receipt that verifies in ~87 ns.
+Every security scenario in this document is pinned by a unit test and quantified by a benchmark. The measured values come from the security benchmark group (ARMv8.4-A at 3.2 GHz). The benchmarks answer the scenario questions in cost terms: replay detection costs 33 ns per seal, fail-closed rejection costs 3.1 ns, silent log tampering is detectable by a ~1 ns per entry chain walk, and denial of origin is settled by a receipt that verifies in ~87 ns.
 
 ::: {tbl-colwidths="[20, 15, 15, 50]"}
 
@@ -248,6 +246,6 @@ The audit log separates chaining from evidence. Appending one event costs 110.3 
 
 ## Implementation Status
 
-Milestones 1 to 4 (authority, integrity, audit, channel) are implemented in the synTagma repository[^syntagma] under `sw/rust/sec`, with 32 integration tests (17 common workflow, 10 tagma-sec-specific, 5 real scenario) and a compiled README example. The `sec` criterion group in `sw/rust/benches/bench.rs` carries 21 security-layer benchmarks. Delos, the security-layer implementation at the same layer as the Chton IO layer, is in planning stage; it will compose these primitives with the neXus envelope and hybrid confidentiality. The initial implementation is a proof of concept: the channel is MAC-based and authenticates origin between holders of the shared key, PoC keys are hardcoded, paths are heap-backed vectors, and the concrete epoch source remains an open question.
+Milestones 1 to 4 (authority, integrity, audit, channel) are realized in the pre-release reference implementation[^syntagma], with 32 integration tests (17 common workflow, 10 tagma-sec-specific, 5 real scenario) and a compiled README example. The security benchmark group carries 21 security-layer benchmarks. Delos, the security-layer implementation at the same layer as the Chton IO layer, is in planning stage; it will compose these primitives with the neXus envelope and hybrid confidentiality. The initial implementation is a proof of concept: the channel is MAC-based and authenticates origin between holders of the shared key, PoC keys are hardcoded, paths are heap-backed vectors, and the concrete epoch source remains an open question.
 
 ## References {.unnumbered .unlisted}

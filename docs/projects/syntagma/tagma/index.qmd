@@ -76,7 +76,7 @@ format:
 
 ## Abstract {.unnumbered .unlisted}
 
-Tagma[^tagma-etym] is a computing primitive where the address *is* the coordinate, not a flat pointer, but a point in an N-dimensional geometric space. This is made possible by a fixed 16-bit contiguous Unicode block whose closed-form composition rule holds over *U+AC00..U+D7A3*, so every valid value is at once a 1-D address, a 3-D coordinate (Axis 0, Axis 1, Axis 2), and a compositional character. This triple interpretation gives a collision-free, hash-less, structurally addressable space [*-@sec-paradigm-shift*] and a combinational decoder that closes in one clock at the documented clock constraint[^tagma-hw]. The coordinate arithmetic admits unbounded N-Coord composition: the address space grows as $11,172^N$ while the index arithmetic grows as O(N) and a dense read stays constant. We present a gate-level decoder specification, a processor pipeline attachment reference (e.g., RISC-V XIF)[^tagma-repo], a hardware reference implementation [*-@sec-hardware*] of all three primitive operations (decode, compose, and distance) verified over their input spaces against the Rust reference, formally equivalent to the synthesized netlist, and reproduced on an FPGA against the reference anchors with a negative control that shows the check can fail, a software reference implementation [*-@sec-appendix-rust*], a full benchmark suite [*-@sec-appendix-benches*], and a run of the record layer on a minimum-class device, with no operating system under the engine, where the address a writer computes is the address a reader computes [*-@sec-minimum-device*]. Measured in the software reference: a dense single-Coord lookup is 0.39 ns of throughput with the array resident in L1, and a 20-Coord tree lookup is 62 ns where SHA-256 takes 227 ns for one digest. The first is an array access and the second a dependent computation, so the pair is not a speed comparison. Structural prefix queries show the widest measured gap: a direct-address table answers a nonexistent prefix in 1.65 ns, where a hash table without a prefix index must scan ten million entries (23.05 ms); bit-set axis filters resolve compound queries at 329 Melem/s against a 2.4 Melem/s scan (137x); and 10M sparse gets complete in 44.9 ms against 1.05 s (23.4x). That standard is open, a public good whose composition rules carry no proprietary encumbrance. A production-scale validation in CERN's ROOT TTree read path confirms the model in petabyte-scale high-energy physics software [*-@sec-appendix-root-ttree*].
+Tagma[^tagma-etym] is a computing primitive where the address *is* the coordinate, not a flat pointer, but a point in an N-dimensional geometric space. This is made possible by a fixed 16-bit contiguous Unicode block whose closed-form composition rule holds over *U+AC00..U+D7A3*, so every valid value is at once a 1-D address, a 3-D coordinate (Axis 0, Axis 1, Axis 2), and a compositional character. This triple interpretation gives a collision-free, hash-less, structurally addressable space [*-@sec-paradigm-shift*] and a combinational decoder that closes in one clock at the documented clock constraint[^tagma-hw]. The coordinate arithmetic admits unbounded N-Coord composition: the address space grows as $11,172^N$ while the index arithmetic grows as O(N) and a dense read stays constant. We present a gate-level decoder specification, a processor pipeline attachment reference (e.g., RISC-V XIF)[^tagma-repo], a hardware reference implementation [*-@sec-hardware*] of all three primitive operations (decode, compose, and distance) verified over their input spaces against the reference, formally equivalent to the synthesized netlist, and reproduced on an FPGA against the reference anchors with a negative control that shows the check can fail, a software reference implementation [*-@sec-appendix-rust*], a full benchmark suite [*-@sec-appendix-benches*], and a run of the record layer on a minimum-class device, with no operating system under the engine, where the address a writer computes is the address a reader computes [*-@sec-minimum-device*]. Measured in the software reference: a dense single-Coord lookup is 0.39 ns of throughput with the array resident in L1, and a 20-Coord tree lookup is 62 ns where SHA-256 takes 227 ns for one digest. The first is an array access and the second a dependent computation, so the pair is not a speed comparison. Structural prefix queries show the widest measured gap: a direct-address table answers a nonexistent prefix in 1.65 ns, where a hash table without a prefix index must scan ten million entries (23.05 ms); bit-set axis filters resolve compound queries at 329 Melem/s against a 2.4 Melem/s scan (137x); and 10M sparse gets complete in 44.9 ms against 1.05 s (23.4x). That standard is open, a public good whose composition rules carry no proprietary encumbrance. A production-scale validation in CERN's ROOT TTree read path confirms the model in petabyte-scale high-energy physics software [*-@sec-appendix-root-ttree*].
 
 ## Introduction {#sec-introduction}
 
@@ -338,19 +338,7 @@ The transition from hash-based indirection to coordinate-based addressing produc
 
 **The coordinate space is a physical structure, not a software abstraction.** The decoder that maps a 16-bit coordinate to its three axis fields is a combinational circuit operating on a fixed encoding formula. A software library implementing the same formula on a general-purpose CPU is a faithful simulation of that circuit, not a design intent of its own. The space exists at the gate level before any software runs. This reverses the conventional relationship between software and hardware: software does not define the addressing scheme and then implement it in gates; the addressing scheme is already a gate-level structure, and software either uses it (on a Tagma-equipped processor) or simulates it (on a general-purpose CPU).
 
-For example, the software reference implementation reveals this inversion clearly. The `Coord::to_axes()` method decomposes a Coord into its three axis fields using arithmetic:
-
-```rust
-pub fn to_axes(self) -> (u8, u8, u8) {
-    let v = self.0 as usize;
-    let initial = (v / 588) as u8;
-    let medial = (v % 588 / 28) as u8;
-    let final_ = (v % 28) as u8;
-    (initial, medial, final_)
-}
-```
-
-The code computes division and modulo because it is simulating a gate-level structure on a sequential processor. In hardware the same decomposition is a combinational path from the 16-bit code point: subtract `U+AC00`, then divide the offset by 588 and the remainder by 28 with constant multiply-shift logic. The hardware does not execute software division instructions; it computes the fixed constant divisions in gates and exposes the three axes as 5-bit fields at the decoder output. The division and modulo in the software are artifacts of simulating that parallel decode on a sequential ALU. A Tagma-equipped processor reads the decoded fields after the combinational path, in one clock at the supported clock constraint (59.55 ns on the iCE40 UP5K, 10.74 ns in the Sky130 flow), rather than executing `to_axes()` as a sequence of arithmetic instructions. The software complexity reflects the sequential simulation of the hardware structure; the hardware structure is the shorter path. This is the opposite of hash functions, where software and hardware complexity are proportional: SHA-256 is expensive in both domains.
+On a sequential processor the reference implementation computes the same decomposition with arithmetic, which is a faithful simulation of the combinational gate-level decoder. A Tagma-equipped processor reads the decoded fields after the combinational path, in one clock at the supported clock constraint (59.55 ns on the iCE40 UP5K, 10.74 ns in the Sky130 flow), rather than executing a sequence of arithmetic instructions. The software complexity reflects the sequential simulation of the hardware structure; the hardware structure is the shorter path. This is the opposite of hash functions, where software and hardware complexity are proportional: SHA-256 is expensive in both domains.
 
 **Range and set queries do not need a second index.** A hash table answers an exact key and cannot answer "entries satisfying a condition" without scanning. A coordinate space answers axis ranges, projections, proximity, and set operations from the coordinate arithmetic itself, so those queries do not require an auxiliary tree. The distinction is in the query surface: a hash table answers one question, a coordinate space answers a family of them.
 
@@ -402,7 +390,7 @@ $$\text{Retrieval cost} = O(d), \quad d \ge \left\lceil \log_{11{,}172} N_{\text
 
 A hash function receives a key and produces an address by destroying the key's internal structure. The lookup is indirect: hash, resolve collision, dereference. Coord inverts this. The Coord sequence carries its own address, because the data is already the address. This inversion makes Coord Depth a distinct scaling regime, expressible neither as $O(1)$ (which implies independence from any parameter) nor as $O(N)$ (which implies dependence on data volume). Coord Depth $O(d)$ parameterizes retrieval by the identifier's inherent dimensionality, a quantity bounded by the application schema, not by the data set.
 
-**The engineering frontier.** The mathematical bound holds for any fixed $d$: $2(d-1)$ arithmetic operations per lookup. On a general-purpose CPU, however, each operation incurs mechanical overhead: instruction dispatch, register pressure, pipeline latency, and cache hierarchy effects. At $d=1$ these are negligible (one array access). At $d=19$ the 18 multiply-add pairs accumulate approximately 456 ns on a GitHub Actions CI runner (x86_64), far from the O(1) ideal of a single cycle. This gap follows from running a structurally parallel operation on a sequential von Neumann machine rather than from a flaw in the theory. A dedicated combinational decoder will execute all $d$ Coord decodes concurrently at gate level, collapsing the gap entirely.
+**The engineering frontier.** The mathematical bound holds for any fixed $d$: $2(d-1)$ arithmetic operations per lookup. On a general-purpose CPU, however, each operation incurs mechanical overhead: instruction dispatch, register pressure, pipeline latency, and cache hierarchy effects. At $d=1$ these are negligible (one array access). At $d=19$ the 18 multiply-add pairs accumulate approximately 456 ns on a hosted x86_64 runner, far from the O(1) ideal of a single cycle. This gap follows from running a structurally parallel operation on a sequential von Neumann machine rather than from a flaw in the theory. A dedicated combinational decoder will execute all $d$ Coord decodes concurrently at gate level, collapsing the gap entirely.
 
 The elimination of separate index structures is a direct consequence of coordinate identity:
 
@@ -420,19 +408,19 @@ This property, verified in the reference implementation, is the software-level m
 
 ## Hardware Reference Implementation {#sec-hardware}
 
-This part states the hardware reference implementation of the primitive on its own terms, so that it can be read without the software benchmark sections above. The same formula the Rust reference evaluates in arithmetic is evaluated here in gates, and every claim in this part is reproduced by the hardware verification gate in the syntagma repository under `hw/`.
+This part states the hardware reference implementation of the primitive on its own terms, so that it can be read without the software benchmark sections above. The same formula the reference evaluates in arithmetic is evaluated here in gates, and every claim in this part is reproduced by the hardware realization and its verification record.
 
 ### The primitive in gates
 
-The primitive is three combinational functions over the same 16-bit value, each a separate module verified independently:
+The primitive is three combinational functions over the same 16-bit value, each verified independently:
 
-| Operation | Module | Input | Output |
-|-----------|--------|-------|--------|
-| decode | `tagma_decoder` | 16-bit code point | three axes, `valid` |
-| compose | `tagma_compose` | three 5-bit axes | 14-bit coordinate index, `valid` |
-| distance | `tagma_dist` | two 16-bit code points | three 5-bit distances |
+| Operation | Input | Output |
+|-----------|-------|--------|
+| decode | 16-bit code point | three axes, `valid` |
+| compose | three 5-bit axes | coordinate index, `valid` |
+| distance | two 16-bit code points | three 5-bit distances |
 
-Axis 0, Axis 1, and Axis 2 are the initial, medial, and final axes of the composition formula; the RTL names them `i`, `m`, and `f`. Decode and distance take a code point; compose returns the coordinate index, the offset from U+AC00, which is the internal representation of the Rust `Coord`, so the code point is U+AC00 + index. The distance unit instantiates two decoders, one per operand, which is why it is the largest of the three. A fourth module, `tagma_segment_store`, realizes the address path as an 11,172-slot store and is described under Memory hierarchy penetration below.
+Axis 0, Axis 1, and Axis 2 are the initial, medial, and final axes of the composition formula. Decode and distance take a code point; compose returns the coordinate index, the offset from U+AC00, so the code point is U+AC00 + index. The distance unit instantiates two decoders, one per operand, which is why it is the largest of the three. A fourth realization, the segment store, maps the address path as an 11,172-slot store and is described under Memory hierarchy penetration below.
 
 ### The decoder {#sec-decoder}
 
@@ -475,7 +463,7 @@ digraph DecoderFlow {
 
 **Stage 3: Validation.** Three comparators check: Axis 0 < 19, Axis 1 < 21, Axis 2 < 28. Any failure sets the invalid flag. Tagma coordinates support proximity-based search without dedicated search hardware. Given two coordinates, the field-wise absolute difference is computed by three parallel subtract-and-compare paths after each operand is decoded. This enables associative lookup without hash tables, B-trees, or CAM cells.
 
-The division structure determines the cost. Two implementations of the same arithmetic were synthesized and measured with the open toolchain (Yosys 0.65) in three flows and placed and routed on the iCE40 UP5K:
+The division structure determines the cost. Two implementations of the same arithmetic were synthesized in three flows and placed and routed on the iCE40 UP5K:
 
 | Metric | shift-subtract (naive) | multiply-shift (current) |
 |--------|------------------------|--------------------------|
@@ -495,11 +483,11 @@ The division structure determines the cost. Two implementations of the same arit
 
 :::
 
-The ~300 gate claim of earlier documents holds for the naive shift-subtract decoder (206 to 232 cells), but timing closure on a 12 MHz board requires the multiply-shift structure at about 2.5x the gate count. The current RTL implements the constant divisions with multiply-shift, exact over the valid domain: division by 28 becomes division by 7 on `offset >> 2` (at most 2792), and division by 21 applies to values at most 398. Both structures are functionally identical, which the verification pipeline proves over all 2^16 inputs. The decoder is verified exhaustively over all 11,172 valid characters in three simulation channels (formula, Rust reference, gate netlist), plus formal equivalence over all 2^16 inputs. The full compliance criteria for Tagma-compatible implementations are defined in Section [*-@sec-compliance*].
+The earlier ~300 gate claim holds for the naive shift-subtract decoder (206 to 232 cells), but timing closure on a 12 MHz board requires the multiply-shift structure at about 2.5x the gate count. Both structures are functionally identical over all 2^16 inputs, which the verification proves. The decoder is verified exhaustively over all 11,172 valid characters in three simulation channels (formula, reference, gate netlist), plus formal equivalence over all 2^16 inputs. The full compliance criteria for Tagma-compatible implementations are defined in Section [*-@sec-compliance*].
 
 ### Coprocessor attachment
 
-Tagma can be attached to any processor pipeline through a standard coprocessor interface for custom instructions that does not require modifying the core pipeline. An example implementation uses the RISC-V XIF interface [@openhw-xif; @cva6-xif]. The Rust reference implementation (`Coord`) serves as the functional golden model: every hardware instruction must produce results bit-exact with the corresponding Rust function.
+Tagma can be attached to any processor pipeline through a standard coprocessor interface for custom instructions that does not require modifying the core pipeline. An example implementation uses the RISC-V XIF interface [@openhw-xif; @cva6-xif]. The reference implementation serves as the functional golden model: every hardware instruction must produce results bit-exact with the corresponding reference function.
 
 ```{python}
 #| label: fig-stack
@@ -521,21 +509,13 @@ digraph TagmaStack {
 """)
 ```
 
-Three custom instructions implement the core `Coord` API:
-
-**tagma_check rd, rs1.** Decodes the lower 16 bits of rs1. Returns a 16-bit value packed as: valid flag (bit 15, 1 = valid), reserved (bit 14, reads as zero), Axis 0 (bits 13--9, 5 bits, range 0--18), Axis 1 (bits 8--4, 5 bits, range 0--20), Axis 2 (bits 3--0, 5 bits, range 0--27). Invalid inputs produce a zero valid flag with undefined field values. Corresponds to `Coord::new(rs1).map(|c| c.to_axes())`. One cycle, combinational.
-
-**tagma_compose rd, rs1, rs2, imm5.** Composes a coordinate from three 5-bit axis fields. rs1 supplies the Axis 0 field (selected by imm5 = 0), rs2 supplies the remaining two fields, or the immediate fields are extracted from rs1[14:0] directly (Axis 0 at bits 14--10, Axis 1 at bits 9--5, Axis 2 at bits 4--0). Returns the 16-bit coordinate index (0--11171) in rd, or zero if any axis is out of range. Corresponds to `Coord::from_axes(initial, medial, final).map(|c| c.index())`. One cycle, combinational.
-
-**tagma_dist rd, rs1, rs2.** Computes field-wise absolute difference between the two 16-bit coordinates. Returns three 5-bit distances packed as: Axis 0 (bits 14--10), Axis 1 (bits 9--5), Axis 2 (bits 4--0); bit 15 is reserved. Corresponds to `Coord::hamming_distance(rs1, rs2)`. One cycle, combinational.
-
-All three instructions are realized in the hardware tree (`hw/rtl/`) as the modules `tagma_decoder`, `tagma_compose`, and `tagma_dist`, each verified in the same channels as the decoder; the cell counts are in Synthesis and timing below.
+Three custom instructions implement the core coordinate operations: check decodes a 16-bit input into its axes with a validity flag, compose builds a coordinate from three axis fields and reports invalidity, and dist computes the field-wise absolute difference between two coordinates. Each is combinational in one cycle, and each is bit-exact with the corresponding reference function over its input space. The hardware realization verifies all three functions in the same channels as the decoder.
 
 ### Verification
 
 The coordinate space is exhaustively enumerable: 65,536 values, of which 11,172 are valid. A verification harness generates all 65,536 inputs, applies the decoder specification, and records the results. The bijection is verified by enumeration: no collisions, no unassigned values within the block.
 
-The hardware reference implementation closes the loop against the Rust reference at two levels. The design channels are formula simulation, golden anchors exported from `Coord::to_axes`, gate-level netlist simulation, and formal equivalence of the RTL against the synthesized netlist over all 2^16 inputs; all three simulation channels pass all 11,172 valid characters. The device channels are a placed-netlist comparison on the LP384 and a bitstream comparison on the UP5K, each over all 65,536 code points. The exhaustive tests surfaced the boundary correction: the last valid character is U+D7A3, not U+D7AF, and the testbench boundary was wrong initially. The pipeline is reproducible from a clean checkout with `make -C hw check` in the syntagma repository, and runs in the `hw` CI job.
+The hardware realization closes the loop against the reference at two levels. The design channels are formula simulation, reference anchors, gate-level netlist simulation, and formal equivalence of the RTL against the synthesized netlist over all 2^16 inputs; all three simulation channels pass all 11,172 valid characters. The device channels are a placed-netlist comparison on the LP384 and a bitstream comparison on the UP5K, each over all 65,536 code points. The exhaustive enumeration surfaced the boundary correction: the last valid character is U+D7A3, not U+D7AF. The verification gate reproduces these checks from the sources recorded with this document's version.
 
 The three units cover their own input spaces in the same channels:
 
@@ -573,15 +553,15 @@ The coordinate space maps onto physical memory as a flat array: 11,172 slots of 
 
 | Path | Latency | Note |
 |------|---------|------|
-| `CoordSpace.get` (software) | 0.38 ns | whole space in L1 cache |
-| `Coord::to_axes` (software) | 1.44 ns | reference decode |
+| dense coordinate lookup (software) | 0.38 ns | whole space in L1 cache |
+| arithmetic decode (software) | 1.44 ns | reference decode |
 | HW decoder (UP5K PnR) | 59.55 ns | worst-case critical path at 16.79 MHz |
 
-The software numbers come from the hardware-comparison baseline (`sw/rust/benches/bench_hw.rs`); the main benchmark center measures 0.39 ns for `CoordSpace.get` [*-@sec-appendix-benches*].
+The software numbers come from the hardware-comparison baseline; the main benchmark set measures 0.39 ns for the dense coordinate lookup [*-@sec-appendix-benches*].
 
 For the N=1 dense case, hardware is not a speedup. The entire working set fits in L1 cache, and the software already runs at memory speed. A sweep goes the same way: the software loop decodes all 11,172 code points in 1.92 us where the pipeline needs 80 us at 140 MHz. Latency and throughput both belong to the software, so this realization is an anchor rather than a competitor. What it establishes is that the primitive runs, and what it makes visible is where a system's cost would sit. The decode is 388 cells and about 3 pJ per coordinate in Sky130, which is a device figure with no measured software counterpart in this work. The store for the same space is thirty-two to one hundred and twenty-seven times the decoder's area. The arithmetic is close to free and the memory is the design, so the forward question is the shape of the memory traffic rather than the speed of the decode.
 
-The Sky130 standard cell flow runs in CI (ORFS, `hw` job in the syntagma repository): the registered demo top occupies 4430 $\mu$m$^2$ at 33.7% utilization, closes at the 12 MHz board-equivalent clock (83.33 ns) with a 10.74 ns critical path, +72.77 ns slack, and 0.00 total negative slack. Power is 36.1 uW at the workload's activity, about 3 pJ is the energy of one coordinate, and 57.8 uW at the tool's default; the figure is provisional because two runs of the same flow differ by fifteen times on the same basis (Section [*-@sec-appendix-hw-record*]).
+The Sky130 standard cell flow places and routes the registered demo top: it occupies 4430 $\mu$m$^2$ at 33.7% utilization, closes at the 12 MHz board-equivalent clock (83.33 ns) with a 10.74 ns critical path, +72.77 ns slack, and 0.00 total negative slack. Power is 36.1 uW at the workload's activity, about 3 pJ is the energy of one coordinate, and 57.8 uW at the tool's default; the figure is provisional because two runs of the same flow differ by fifteen times on the same basis (Section [*-@sec-appendix-hw-record*]).
 
 The coprocessor path (above) attaches Tagma to a linear memory system: the coordinate is decoded and the result is used as an address in conventional memory. Two extensions remain future directions:
 
@@ -646,20 +626,20 @@ The three units are synthesized with Yosys; the decoder is also placed and route
 
 | Decoder metric | Value | Flow |
 |----------------|-------|------|
-| generic cells | 478 | Yosys `proc; synth`, ev-compatible schema |
-| 2-input gate estimate | 588 | `abc -g AND,NAND,OR,NOR,XOR,XNOR` |
-| iCE40 LUT4 + SB_CARRY | 201 + 41 | `synth_ice40` |
-| iCE40 placement | 255 ICESTORM_LC of 5280 (4%) | nextpnr-ice40, `--freq 12` |
-| iCE40 LP384 placement | 255 ICESTORM_LC of 384 (66%) | nextpnr-ice40, `--freq 12` |
-| critical path | 59.55 ns | icetime, host Homebrew toolchain |
-| Fmax | 16.79 MHz | icetime, host Homebrew toolchain |
-| Sky130 area | 388 cells, 2826 um^2 | OpenROAD, `yosys stat -liberty` |
+| generic cells | 478 | generic synthesis |
+| 2-input gate estimate | 588 | 2-input gate library |
+| iCE40 LUT4 + SB_CARRY | 201 + 41 | iCE40 synthesis |
+| iCE40 placement | 255 ICESTORM_LC of 5280 (4%) | place and route at 12 MHz |
+| iCE40 LP384 placement | 255 ICESTORM_LC of 384 (66%) | place and route at 12 MHz |
+| critical path | 59.55 ns | timing analysis |
+| Fmax | 16.79 MHz | timing analysis |
+| Sky130 area | 388 cells, 2826 um^2 | Sky130 flow |
 
 The compose and distance units are measured in the 2-input gate library only: 258 and 1329 cells. The distance figure carries two decoders, because a pair needs both operands decoded; the comparators and subtractors around them are the remaining about 153 cells.
 
-Place and route numbers are tool-version dependent: the image (nextpnr 0.6, Ubuntu) measured 62.35 ns / 16.04 MHz on the demo, while the host Homebrew toolchain measured 59.55 ns / 16.79 MHz.
+Place and route numbers are tool-version dependent: one toolchain measured 62.35 ns / 16.04 MHz on the demo, while another measured 59.55 ns / 16.79 MHz.
 
-The Sky130 part of the flow runs past synthesis. The demo top is placed and routed at the 12 MHz constraint, and both figures are drawn from the flow's final GDS with the metal layers kept: `met1` through `met5` in the first, with the power grid the darkest element, and `met1` through `met3` in the second. The placed logic occupies part of the die and fill rows span the rest.
+The Sky130 flow runs past synthesis: the demo top is placed and routed at the 12 MHz constraint, and the figures are drawn from the final layout.
 
 :::{ layout-ncol=2 }
 
@@ -684,19 +664,19 @@ The axis order and the strides are declared once in each implementation and deri
 
 ### Status and reproduction
 
-Realized and verified: the decode, compose, and distance units in RTL, each exhaustively simulated against the Rust reference, simulated at gate level, and formally equivalent to its synthesized netlist; the segment store as a behavioral model over all 11,172 slots, the reserved addresses, and the read-during-write case; the record layer whose addresses are coordinates, carried to a minimum-class device, with no operating system under the engine (Section @sec-minimum-device); and the volume verification top, which takes one value per valid offset and closes a verdict on the die, published as a recorded run.
+Realized and verified: the decode, compose, and distance units in RTL, each exhaustively simulated against the reference, simulated at gate level, and formally equivalent to its synthesized netlist; the segment store as a behavioral model over all 11,172 slots, the reserved addresses, and the read-during-write case; the record layer whose addresses are coordinates, carried to a minimum-class device, with no operating system under the engine (Section @sec-minimum-device); and the volume verification top, which takes one value per valid offset and closes a verdict on the die, published as a recorded run.
 
 Pending: the OpenRAM macro for the segment store, which needs a PDK install, and the external switch and LED wiring that turns the FPGA demo into a decoder demonstration. The bitstreams program and boot on both boards, and the decoder is verified on the ECP5 against the reference anchors (Section @sec-device-verification).
 
-Reproduction: `make -C hw check` runs the whole gate (simulation, synthesis, and equivalence) from the sources recorded with this document's version, and the `hw` CI job runs the same gate. The HDL lives under `hw/` in the syntagma repository [@tagma-source].
+Reproduction: the hardware verification gate runs the whole check (simulation, synthesis, and equivalence) from the sources recorded with this document's version.
 
 ### Verification on a device {#sec-device-verification}
 
 A reference implementation that has never run on a part is a claim about a netlist. Two FPGA targets close that gap, and neither is there to beat a processor.
 
-The iCE40 UP5K is a second part and carries the demo top at 255 logic cells of 5,280, closing the 12 MHz board clock at 16.79 MHz, and the placed-and-routed bitstream is recovered and compared against the RTL over all 65,536 code points, so the bitstream and the source agree rather than merely deriving from it. The ECP5 carries the same RTL and adds a pipelined decoder at one code point per clock; the bench for both parts is in Appendix [*-@sec-appendix-hw-record*]. The same demo fits the smallest iCE40, the LP384, at 255 of 384 logic cells (66%) and closes the 12 MHz constraint at 31.10 MHz. Its ASC recovery is not yet simulatable with `icebox_vlog`, so the bitstream comparison remains on the UP5K; its placed netlist is compared against the RTL over all 65,536 code points, which is equivalence at the placement level, one step before packing.
+The iCE40 UP5K is a second part and carries the demo top at 255 logic cells of 5,280, closing the 12 MHz board clock at 16.79 MHz, and the placed-and-routed bitstream is recovered and compared against the RTL over all 65,536 code points, so the bitstream and the source agree rather than merely deriving from it. The ECP5 carries the same RTL and adds a pipelined decoder at one code point per clock; the bench for both parts is in Appendix [*-@sec-appendix-hw-record*]. The same demo fits the smallest iCE40, the LP384, at 255 of 384 logic cells (66%) and closes the 12 MHz constraint at 31.10 MHz. Its bitstream recovery does not simulate yet, so the bitstream comparison remains on the UP5K; its placed netlist is compared against the RTL over all 65,536 code points, which is equivalence at the placement level, one step before packing.
 
-The device also checks the reference rather than only itself. A build sweeps the valid range, accumulates a checksum of the three axes over one sweep, and compares it on the die against a constant derived from the anchors `tagma_core` exports. The verdict leaves the part on pins that the on-board debugger reads, so the comparison is recorded without a person at the board.
+The device also checks the reference rather than only itself. A build sweeps the valid range, accumulates a checksum of the three axes over one sweep, and compares it on the die against a constant derived from the reference anchors. The verdict leaves the part on pins that the on-board debugger reads, so the comparison is recorded without a person at the board.
 
 | On the device | Value |
 |---|---|
@@ -722,7 +702,7 @@ The part on the bench and the reader's working set against the two budgets it mu
 | Measured on the part | Value |
 |---|---|
 | Part | 32-bit, 512KB of SRAM, 8MB of flash, 160MHz |
-| Operating system under the reader | none: the reader is `no_std`, allocates from the arena, and takes its time from a tick the host advances |
+| Operating system under the reader | none: the reader allocates from a fixed arena and takes its time from a host-advanced tick |
 | Arena the host hands over | 65,552 bytes: the 64KB minimum plus its alignment |
 | First start, preparing the region | 2,384 bytes |
 | Working set at the peak after the first start | 1,648 bytes |
@@ -874,7 +854,7 @@ conditions:
 
 ## Vision
 
-Tagma defines a new type of silicon primitive: a combinational decoder that derives identity from structure within one clock at the documented board clock. At a cost measured in hundreds of gates, content-addressable operation becomes viable where hash-based approaches are too expensive in power, area, or latency. The decoder is verified exhaustively over all 11,172 valid characters in three simulation channels, plus formal equivalence to the synthesized netlist over all 2^16 inputs; the compose and distance units are verified the same way. The structural validity check embedded in every decode provides inherent error detection, relevant for radiation-tolerant computing in space environments. The coordinate space that enables this is this Unicode block, an open international standard and a public good. Tagma is released as open-source hardware in `hw/` in the syntagma repository, with the FPGA demo closing the 12 MHz board clock at 16.79 MHz. The decode is two constant multiplies and a shift chain; the store, not the arithmetic, is the design cost. The broader hardware design implications of this shift are discussed in Appendix [*-@sec-appendix-hardware*].
+Tagma defines a new type of silicon primitive: a combinational decoder that derives identity from structure within one clock at the documented board clock. At a cost measured in hundreds of gates, content-addressable operation becomes viable where hash-based approaches are too expensive in power, area, or latency. The decoder is verified exhaustively over all 11,172 valid characters in three simulation channels, plus formal equivalence to the synthesized netlist over all 2^16 inputs; the compose and distance units are verified the same way. The structural validity check embedded in every decode provides inherent error detection, relevant for radiation-tolerant computing in space environments. The coordinate space that enables this is this Unicode block, an open international standard and a public good. Tagma's hardware realization is pre-release and its source is not yet published, with the FPGA demo closing the 12 MHz board clock at 16.79 MHz. The decode is two constant multiplies and a shift chain; the store, not the arithmetic, is the design cost. The broader hardware design implications of this shift are discussed in Appendix [*-@sec-appendix-hardware*].
 
 The SynTagma specification [@tagma-syn] complements this document. It defines how the recursive state space expansion described in the previous section is realised across physical topologies: routing, transport framing, device-boundary resolution, and distributed coordination. Where this document defines the invariant, SynTagma defines the protocol.
 
@@ -897,48 +877,26 @@ The SynTagma specification [@tagma-syn] complements this document. It defines ho
 
 ## Reference Implementation {#sec-appendix-rust}
 
-The coordinate space is implemented as a multi-crate Rust reference implementation[^tagma-swref]. The `Coord` type is defined in the core library and is bit-exact with the hardware decoder. The workspace is published on GitHub [@tagma-source].
+A reference implementation exists for the coordinate space and is bit-exact with the hardware decoder. It is pre-release and its source is not yet published.
 
 ### Core Types
 
 | Type | Description | Key property |
 |------|-------------|--------------|
-| **Coord** | 16-bit newtype valid in $[0, 11171]$. Three-axis decomposition, composition, field-wise distance (`hamming_distance`), Unicode display. | Bit-exact with hardware decoder |
-| **CoordPath\<N\>** | Compile-time $N$-element Coord array. Index path through multi-level address table. Each element is a direct array index at the corresponding tree depth. | No hashing, no equality comparison |
-| **CoordId\<N\>** | A CoordPath read as an identity, written as $3N$ base-36 characters, three digits an axis [*-@sec-identity-text*]. Adds the derivation a record layer needs from content or from a label. | The text sorts as the coordinate does, and no byte of it is outside ASCII |
-| **CoordSet** | Fixed-size bit array over 11,172-coordinate space. $[\texttt{u64}; 175]$ (1.4 KB, zero heap, `Copy`). Bitwise union, intersection, difference. | Single-bit ops; 175-word AND for compound axis filter |
+| **Coord** | 16-bit value valid in $[0, 11171]$, with three-axis decomposition, composition, field-wise distance, and Unicode display. | Bit-exact with hardware decoder |
+| **CoordPath\<N\>** | Compile-time $N$-element coordinate path, each element a direct array index at its tree depth. | No hashing, no equality comparison |
+| **CoordId\<N\>** | A coordinate path read as an identity, written as $3N$ base-36 characters, three digits an axis [*-@sec-identity-text*]. | The text sorts as the coordinate does |
+| **CoordSet** | Fixed-size bit array over the 11,172-coordinate space, with bitwise union, intersection, and difference. | Single-bit operations; size follows the space, not the data |
 
-These three types are always available (no allocator required). With the `alloc` feature, the Space family below is added.
-
-The **CoordPath** types above treat coordinate space as a tree: index paths through multi-level arrays. **CoordCube** (from `tagma-geo`) reinterprets the same CoordPath keys as **D-dimensional coordinates**, enabling proximity, bounding box, and distance queries that CoordPath alone cannot express [*-@sec-appendix-coordcube*]. The two access patterns share the same underlying storage; CoordCube is a zero-cost view (construction 0.96 ns, axis extraction at raw path speed 319 ps).
+The **CoordCube** layer reinterprets the same coordinate path keys as D-dimensional coordinates, enabling proximity, bounding box, and distance queries that the path alone cannot express [*-@sec-appendix-coordcube*]. Construction costs 0.96 ns and axis extraction runs at 319 ps.
 
 #### Space Family
 
-The `CoordSpace` series provides hash-free, collision-free coordinate-indexed spaces backed by direct array addressing.
-
-::: {tbl-colwidths="[20, 10, 20, 15, 10, 25]"}
-
-| Type | Depth | Address space | Allocation | Latency | Exploration pattern |
-|------|-------|---------------|------------|---------|-------------|
-| CoordSpace | 1 | $11{,}172$ | None (inline array) | 0.39 ns | General single-Coord, no_std, MCU |
-| CoordSpace2 | 2 | $1.25 \times 10^8$ | Dense heap (119 MB) | 0.39 ns | Two-axis space |
-| CoordSpaceM3 | 3 | $1.39 \times 10^{12}$ | mmap (1.27 TB) | 0.39 ns | Large-scale dense space |
-| CoordSpaceN2 | 2 | $1.25 \times 10^8$ | Heap (lazy) | 0.90 ns | Two-axis space |
-| CoordSpaceN6 | 6 | $1.94 \times 10^{24}$ | Heap (lazy) | 5.44 ns | Below UUID |
-| CoordSpaceN19 | 19 | $2^{255.5}$ ($8.2 \times 10^{76}$) | Heap (lazy) | 58.6 ns | Just below SHA-256 |
-| DynCoordSpace | Runtime | Unlimited | Heap (lazy) | N/A | Variable-depth paths |
-
-:::
-
-Allocation figures use one byte per slot. The payload width multiplies the dense allocation: `CoordSpace2` with a `u32` value is about 952 MB rather than 119 MB. The 0.39-0.40 ns rows are single-entry lookups whose working set fits in L1; they are not random access across the full 119 MB or 1.27 TB dense allocation.
+The coordinate-indexed spaces provide hash-free, collision-free addressing by direct array access. Their address spaces range from the 11,172 coordinates of a single axis to $2^{255.5}$ at depth 19, below SHA-256 scale. Dense spaces at depths 1 to 3 answer in 0.39 ns with the working set resident in L1; lazy tree spaces answer in 0.90 ns at depth 2, 5.44 ns at depth 6, and 58.6 ns at depth 19.
 
 ### Serialization: base11172
 
-A `no_std` + `alloc` crate providing Tagma's native serialization format. Every coordinate index 0..11171 maps to exactly one Unicode character (U+AC00 + index). A pair of Coords encodes a 16-bit value. The encoding is self-validating: characters outside U+AC00..U+D7A3 are immediately detectable as invalid. No special characters, padding, escaping.
-
-This crate is the byte codec and the structural character map, not the identity text. An identifier is written in base 36 as defined in Identity Text [*-@sec-identity-text*]; `Coord::to_char` remains the mapping from a value to its syllable, which the codec and the hardware's character interpretation use.
-
-Code-level analysis of all types (including `Coord` bit layout, `CoordSpace` inline array with niche optimization, `CoordSet` bit iteration with `trailing_zeros`, and `CoordSpaceN` sparse tree with lazy node allocation) is in the software reference implementation.
+The native serialization maps every coordinate index 0..11171 to exactly one Unicode character (U+AC00 + index). A pair of coordinates encodes a 16-bit value. The encoding is self-validating: characters outside U+AC00..U+D7A3 are immediately detectable as invalid. No special characters, padding, or escaping.
 
 ## Benchmarks {#sec-appendix-benches}
 
@@ -984,7 +942,7 @@ Tagma assigns a structural address that is at once a coordinate, an identifier, 
 | Metric | SHA-256 | CoordSpace (N=1) | CoordSpace2 (N=2) | CoordSpaceM3 (N=3) | CoordSpaceN6 (tree) | CoordSpaceN19 (tree) |
 |--------|---------|-----------------|-------------------|--------------------|--------------------|---------------------|
 | Cost per operation (see note) | 227 ns | 0.39 ns | 0.39 ns | 0.40 ns | 5.44 ns | 58.6 ns |
-| Backing | hash | inline array | heap alloc_zeroed | mmap MAP_NORESERVE | sparse tree | sparse tree |
+| Backing | hash | inline array | dense heap | dense virtual map | sparse tree | sparse tree |
 | Allocation | per-entry heap | 22 KB | 119 MB | 1.27 TB (virtual) | per-node | per-node |
 | Identity size | 32 bytes | 2 bytes | 4 bytes | 6 bytes | 12 bytes | 38 bytes |
 | Addressable space | $2^{256}$ | $1.12 \times 10^4$ | $1.25 \times 10^8$ | $1.39 \times 10^{12}$ | $1.94 \times 10^{24}$ | $8.21 \times 10^{76}$ |
@@ -993,11 +951,11 @@ Tagma assigns a structural address that is at once a coordinate, an identifier, 
 
 :::
 
-All figures are software measurements on ARMv8.4-A silicon, compiled with `rustc` stable in release mode. The dense figures are throughput over independent loads whose single-entry working set is resident in L1, not the latency of a dependent chain and not random access across the full dense allocation, while the SHA-256 figure is the latency of one dependent computation, so the two are not the same quantity. Full benchmark source is included in the repository [@bench-source].
+All figures are software measurements on ARMv8.4-A silicon, compiled with `rustc` stable in release mode. The dense figures are throughput over independent loads whose single-entry working set is resident in L1, not the latency of a dependent chain and not random access across the full dense allocation, while the SHA-256 figure is the latency of one dependent computation, so the two are not the same quantity. The benchmark harness is part of the pre-release reference implementation and its source is not yet published.
 
 ## CoordCube: Spatial Interpretation Layer {#sec-appendix-coordcube}
 
-The CoordCube layer reinterprets existing CoordPath storage keys as D-dimensional coordinates without modifying the underlying key, enabling proximity queries, bounding box enumeration, and distance metrics that fall outside the core CoordPath scope. The full design, benchmarks, and comparison with existing systems are described in the TagmaGeo whitepaper[^tagma-geo]; the reference implementation lives in `sw/rust/geo`[^tagma-geo-src].
+The CoordCube layer reinterprets existing CoordPath storage keys as D-dimensional coordinates without modifying the underlying key, enabling proximity queries, bounding box enumeration, and distance metrics that fall outside the core CoordPath scope. The full design, benchmarks, and comparison with existing systems are described in the TagmaGeo whitepaper[^tagma-geo]; the reference implementation is pre-release and its source is not yet published.
 
 :::{ layout-ncol=2 }
 
@@ -1047,7 +1005,6 @@ The verdict leaves the part on the debugger's pins: a pin and a two-bit stage th
 
 The check is shown failing, because a check whose only output is a pass is not a check. The volume image is built a second time with one value moved to 11,172, the first value outside the alphabet: the die counts it, keeps it out of the sum, and turns the pin to 0. The exact package goes further and compares the anchors one line at a time on two files that carry the same sum with two packs exchanged; the die refuses the file whose values moved, which a sum cannot see.
 
-Wiring, tools, and the procedure each image follows are in `hw/boards/icesugar_pro/README.md` and `hw/demo/`.
 
 ### The minimum-class device run, in detail
 
@@ -1108,9 +1065,9 @@ fig.tight_layout()
 
 ### What the decoder costs on a device
 
-The ECP5 numbers in the body come from one flow at one place and route run. The demo top is 49 combinational cells and 16 registers with a 22.28 ns cross-domain path, because its inputs come from pins. The pipelined decoder takes its input from a counter, which is what makes nextpnr report a register-to-register clock at all: 148.77 MHz, four stages, four clocks of latency, and the critical path is the multiply by 9363 at 6.72 ns. No register can divide a multiplier, which is why the pipeline stops there.
+The ECP5 numbers come from one flow at one place-and-route run. The demo top is 49 combinational cells and 16 registers with a 22.28 ns cross-domain path, because its inputs come from pins. The pipelined decoder takes its input from a counter, so the register-to-register clock is 148.77 MHz with four stages and four clocks of latency; the critical path is a multiply at 6.72 ns, and the pipeline stops there.
 
-The checksum is the part that ties the device to the reference. `tagma_pipe_verify_top` accumulates `(i << 10) | (m << 5) | f` over one sweep of the valid range and compares the total against a constant that `hw/tools/tagma_checksum.py` derives from `hw/rtl/golden_anchors.hex`, the file `tagma_core` writes. The verdict, a heartbeat, and a sweep counter leave the die on three balls that the on-board iCELink reaches as GPIO, and `make board-verify` reads them back over the programming cable.
+The checksum is the part that ties the device to the reference. A verification top accumulates the three axes over one sweep of the valid range and compares the total against a constant derived from the reference anchors. The verdict, a heartbeat, and a sweep counter leave the die on three pins that the on-board debugger reaches as GPIO, and the board-verify step reads them back over the programming cable.
 
 | Build | Timing | `pin_match` | Measured clock |
 |---|---|---|---|
@@ -1121,7 +1078,7 @@ The checksum is the part that ties the device to the reference. `tagma_pipe_veri
 | 140 MHz | PASS | 1 | 139.90 MHz, 139.99 MHz |
 | 150 MHz | rejected, 145.99 MHz achievable | not built | not run |
 
-Each row reports the clock from two dividers that count different things, clocks and sweeps, and they agree to a tenth of a percent. The negative control is a build with `EXPECTED = 32'h00000001`: it reads as a failure, so the pass above is a comparison that ran.
+Each row reports the clock from two dividers that count different things, clocks and sweeps, and they agree to a tenth of a percent. The negative control is a build with a deliberately wrong expected constant: it reads as a failure, so the pass above is a comparison that ran.
 
 ### What the store costs on a device
 
@@ -1160,8 +1117,8 @@ functions and index structures: key placement, collision resolution, and
 range partitioning. TagmaMap supplies what the coordinate model intentionally
 abstracts away: durable storage, wire protocols, and cluster management.
 
-The full design and benchmark results are described in the TagmaMap
-whitepaper; the reference implementation lives in `sw/rust/map`[^tagma-map-src].
+The full design and benchmark results are described in the TagmaMap whitepaper;
+the reference implementation is pre-release and its source is not yet published.
 Selected CoordCube benchmarks that measure KV-relevant
 metrics are reproduced below.
 
@@ -1214,7 +1171,7 @@ The security model rests on keyed primitives over public coordinate arithmetic. 
 
 {{< include ../_include/bench/fig-bench-sec-audit.qmd >}}
 
-The full design, benchmark charts, and implementation status are described in the Tagma Security whitepaper and in the Tagma security layer specification[^tagma-spec] in the synTagma repository.
+The full design, benchmark charts, and implementation status are described in the Tagma Security whitepaper and in the Tagma security layer specification[^tagma-spec].
 
 ## TagmaMatrix[^tagma-matrix]: Coordinate-Addressed Matrices {#sec-appendix-tagma-matrix}
 
@@ -1224,7 +1181,7 @@ The crate makes one property checkable. The physical order of the backing bytes 
 
 The crate adds the integer product over the elements, `i8` by `i8` into `i32`, whose accumulator is bounded by the coordinate space itself at 181,612,032, so no widening is needed at any addressable width. It is the family member that takes no allocator: `tagma-core` is taken with its defaults off, and a link into a program with no operating system and no global allocator is part of the crate's verification.
 
-The full design and the verification surface are described in the TagmaMatrix whitepaper; the reference implementation lives in `sw/rust/matrix`[^tagma-matrix-src].
+The full design and the verification surface are described in the TagmaMatrix whitepaper; the reference implementation is pre-release and its source is not yet published.
 
 ## Structural Enumeration in Practice: RISC-V Verification {#sec-appendix-exaverif}
 
@@ -1346,16 +1303,16 @@ archive, a shell, and a C string carry it unchanged; the syllable each window
 stands for is still the unit the decoder validates.
 
 [^tagma-etym]: Greek *τάγμα* from *σύνταγμα* (syn-tagma, *co-ordinate* in English), "a well-ordered arrangement of constituent elements". *Tagma* is the system name; *Coord* is the concrete implementation type.
-[^tagma-repo]: Repository: [Github (Pre-release)](https://github.com/ssccsorg/syntagma), Benchmark [github.com/ssccsorg/syntagma/blob/main/sw/rust/benches/bench.rs](https://github.com/ssccsorg/syntagma/blob/main/sw/rust/benches/bench.rs)
+[^tagma-repo]: The reference implementation is pre-release and its source is not yet published.
 [^tagma-hw]: Tagma hardware series: [docs.ssccs.org/projects/syntagma/hardware/](https://docs.ssccs.org/projects/syntagma/hardware/)
 [^tagma-map]: TagmaMap whitepaper (DOI: [10.5281/zenodo.21550431](https://doi.org/10.5281/zenodo.21550431)): [docs.ssccs.org/projects/syntagma/tagma-map](https://docs.ssccs.org/projects/syntagma/tagma-map)
 [^tagma-geo]: TagmaGeo whitepaper (draft): [docs.ssccs.org/projects/syntagma/tagma-geo](https://docs.ssccs.org/projects/syntagma/tagma-geo)
-[^tagma-geo-src]: TagmaGeo reference implementation: [github.com/ssccsorg/syntagma/tree/main/sw/rust/geo](https://github.com/ssccsorg/syntagma/tree/main/sw/rust/geo)
-[^tagma-map-src]: TagmaMap reference implementation: [github.com/ssccsorg/syntagma/tree/main/sw/rust/map](https://github.com/ssccsorg/syntagma/tree/main/sw/rust/map)
+[^tagma-geo-src]: The TagmaGeo reference implementation is pre-release and its source is not yet published.
+[^tagma-map-src]: The TagmaMap reference implementation is pre-release and its source is not yet published.
 [^tagma-sec]: Tagma Security whitepaper: [docs.ssccs.org/projects/syntagma/tagma/security](https://docs.ssccs.org/projects/syntagma/tagma/security)
-[^tagma-spec]: Tagma Security Layer Specification: [github.com/ssccsorg/syntagma/blob/main/docs/spec/tagma-sec.md](https://github.com/ssccsorg/syntagma/blob/main/docs/spec/tagma-sec.md)
+[^tagma-spec]: The Tagma security layer specification is pre-release and its source is not yet published.
 [^tagma-matrix]: TagmaMatrix whitepaper (draft): [docs.ssccs.org/projects/syntagma/tagma-matrix](https://docs.ssccs.org/projects/syntagma/tagma-matrix)
-[^tagma-matrix-src]: TagmaMatrix reference implementation: [github.com/ssccsorg/syntagma/tree/main/sw/rust/matrix](https://github.com/ssccsorg/syntagma/tree/main/sw/rust/matrix)
+[^tagma-matrix-src]: The TagmaMatrix reference implementation is pre-release and its source is not yet published.
 [^tagma-swref]: Tagma Reference Implementations: [docs.ssccs.org/projects/syntagma/impl](https://docs.ssccs.org/projects/syntagma/impl)
 [^exaverif]: Project ExaVerif, Exhaustive Verification for RISC-V Custom Instructions [docs.ssccs.org/projects/ev](https://docs.ssccs.org/projects/ev)
 [^tagma-root-ttree]: Solving CERN's ROOT TTree I/O bottleneck: [docs.ssccs.org/works/cern/root-ttree/](https://docs.ssccs.org/works/cern/root-ttree/); measured evidence reproducible from the [ROOT fork](https://github.com/ssccsorg/root), its [benchmark](https://github.com/ssccsorg/root/blob/master/benchmarks/tagma/tagma_bench.C), and the [measured artifact](https://github.com/ssccsorg/root/blob/2fc1c8204bdeefcc82c3a34cf4c693ff19906eb5/benchmarks/tagma/result/reference.json) that records every row. The public discussion is in the ROOT forum, in [the first thread](https://root-forum.cern.ch/t/replacing-ttree-i-o-traversal-with-arithmetic-a-coordinate-indexed-read-path-for-cms-open-data) and in [the status thread](https://root-forum.cern.ch/t/coordinate-indexed-read-path-for-root-ttree-status-measurements-and-collaboration-request).
