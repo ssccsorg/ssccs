@@ -1,6 +1,6 @@
 ---
 title: "synTagma"
-subtitle: "Spatial coordinate space computing system built on Tagma"
+subtitle: "A class and family of structural coordinate primitives"
 metadata-files:
   - ../../_include/author.yml
   - ../../_include/format.html.yml
@@ -11,19 +11,12 @@ metadata-files:
 #| context: local
 title_meta_items = {
     "html": [
-        {"title": "Whitepapers", "link": "https://doi.org/10.5281/zenodo.21302508", "content": "Tagma", "icon": "bi bi-link"},
-        {"title": "Whitepapers", "link": "https://doi.org/10.5281/zenodo.21499437", "content": "TagmaMap", "icon": "bi bi-link"},
+        {"title": "Whitepapers", "link": "https://doi.org/10.5281/zenodo.21302508", "content": "Tagma Unicode", "icon": "bi bi-link"},
 
         {"title": "References", "link": "/projects/syntagma/tagma/", "content": "Primitive", "icon": "bi bi-link"},
-        {"title": "References", "link": "/projects/syntagma/hardware/", "content": "Hardware", "icon": "bi bi-link"},
-        {"title": "References", "link": "/projects/syntagma/tagma/#sec-appendix-benches", "content": "Benchmarks", "icon": "bi bi-link"},
 
         {"title": "Standards", "link": "https://www.unicode.org/charts/PDF/UAC00.pdf", "content": "Unicode", "icon": "bi bi-link"},
         {"title": "Standards", "link": "https://www.iso.org/standard/76835.html", "content": "ISO/IEC 10646:2020", "icon": "bi bi-link"},
-
-
-        {"title": "Integrations", "link": "/works/cern/root-ttree", "content": "CERN's ROOT", "icon": "bi bi-link"},
-
 
         {"title": "Community", "link": "https://on.acm.org/t/index-less-computing-what-if-an-address-wasnt-a-64-bit-pointer-or-a-256-bit-hash-but-simply-a-coordinate/", "content": "ACM TechTalks", "icon": "bi bi-link"},
     ],
@@ -32,251 +25,72 @@ title_meta_items = {
 
 {{< include ../../_include/_title_meta_items.qmd >}}
 
-```{python}
-#| include: false
-#| context: local
-%run ../../_include/_graphviz.py
-```
+Finding data is a structural cost in every computing system: hash tables, index trees, and pointer-chased lookups spend effort on search before computation. synTagma is the umbrella project for structural coordinate primitives, a class whose members remove that search layer. In a member of the class, every datum sits at a coordinate in a finite, deterministic space and the coordinate is the address. Point retrieval is arithmetic over the coordinate, with no lookup, collision resolution, or index structure.
 
-Every system today pays a structural cost: finding data. Whether through hash tables, index trees, or pointer-chased lookups, the machine spends cycles on search rather than on computation. synTagma is being developed to eliminate the search layer. In its model, every datum is assigned a fixed coordinate within a deterministic space, and that coordinate serves as its address. Retrieval is designed to be direct arithmetic: given a coordinate, the datum is located by position, with no lookup, no collision resolution, and no index structure to maintain. This shifts data access from a search problem to a geometry problem, removing the indexing overhead that scales with dataset size and access history.
+## The primitive class
 
-## Overview
+synTagma defines the membership properties of the class and hosts the family of specifications built over its members. A primitive belongs to the class when it satisfies four structural properties:
 
-synTagma[^syntagma] is a spatial coordinate space computing system. Its core primitive, [Tagma](/projects/syntagma/tagma/), is a 16-bit coordinate embedded in a fixed Unicode block (U+AC00--U+D7AF, with the composition range U+AC00--U+D7A3) that replaces hash-based addressing with direct structural addressing. The block sits in the Unicode Basic Multilingual Plane (BMP), so one character is one UTF-16 code unit: one u16, one register, one SRAM word. Every valid 16-bit value is simultaneously a 1-D address (Unicode code point), a 3-D coordinate (Axis 0, Axis 1, Axis 2), and a displayable Unicode character.[^hangul-block] This triple interpretation enables hash-less content addressing with zero collision probability and a combinational decoder that closes in one clock at the documented clock constraint (478 generic cells, 588 two-input gates for the multiply-shift structure)[^spec-status].
+- Exception-free composition. Every valid value decomposes through a fixed multi-axis formula with no irregular entries; decoding uses arithmetic over the fields.
+- Contiguity of the valid range. The valid values form one interval, so the offset from the base is a single subtraction over a flat range.
+- Fixed-width code unit. One valid value occupies one fixed-width word in the carrier encoding; a coordinate is one register word.
+- Stability of constants. The governing standard fixes the block and its constants, so the lattice is durable.
 
-synTagma is a full-stack computing system built on this primitive. At the core, Tagma provides the atomic coordinate: a 16-bit value with closed-form three-axis composition and a combinational decoder that closes in one clock at the documented clock constraint. On top of the core, a family of coordinate-space data structures realizes the addressing model in software: a hashless key-value map that stores and retrieves entries by coordinate, a spatial query layer that turns axis algebra into proximity, bounding-box, and distance operations, and a range of direct-address and tree-backed space types that scale from a 22 KB no-allocator array to terabyte-scale mapped spaces. A security layer binds authority, integrity, audit, and channel guarantees to the coordinate structure, and a self-validating compositional encoding (Base11172) provides serialization for storage and transport. The same primitive is realized in hardware as a combinational RTL decoder, verified exhaustively against the Rust reference and carried through FPGA and standard cell flows. Above all of these, the coordination layer extends the arithmetic across physical topologies: each axis of a multi-Coord coordinate can reside on a different node, and because each axis is independently stored and accessed, no distributed consensus is required.
+Every valid value carries three simultaneous interpretations: a one-dimensional address, a multi-axis coordinate, and a character code point of the carrier encoding. Membership depends on the four properties, independent of any carrier or member. Further primitives join the class by satisfying the same properties.
 
-## Tagma core primitive
+A primitive that satisfies these properties supports the shared algebra: mixed-radix composition and decomposition, a flat valid interval, membership as a test, and linear composition of coordinate paths, where each additional coordinate multiplies the addressable space by a fixed radix. Because the atomic space is finite and the composition is closed, membership and conformance are decidable by enumeration over the space.
 
-Three structural properties make the coordinate an address:
+## First published member: Tagma Unicode
 
-- **Exception-free three-axis composition** every valid character decomposes into the 19 x 21 x 28 formula with no irregular entries, so decoding is arithmetic, not a lookup.
-- **Contiguity of the valid range** 11,172 consecutive values from U+AC00, so the offset is a single subtraction and the space is a flat array.
-- **BMP membership** one character is one UTF-16 code unit, so the coordinate is one u16, one register, one SRAM word.
+Tagma Unicode instantiates the class over the contiguous Unicode block U+AC00 to U+D7A3 within U+AC00 to U+D7AF, using the closed-form composition rule of ISO/IEC 10646. The block lies in the Basic Multilingual Plane, so one valid value is one UTF-16 code unit, and a depth-$N$ path scales the atomic space to $11{,}172^N$ addressable values. The coordinate space, canonical text, conformance conditions, and boundaries are specified in the [Tagma whitepaper](https://doi.org/10.5281/zenodo.21302508).
 
-The Unicode stability policy keeps these constants durable; the general Tagma mechanism extends beyond the BMP with the N-dimensional machinery (CoordPath, base11172, CoordSpace2). No other Unicode character range combines the three structural properties: the block U+AC00--U+D7AF, with 11,172 composed syllables in U+AC00--U+D7A3, is the only one that does. The full account is in the [software implementations](/projects/syntagma/software/).
+## Addressing boundary
 
-The core Tagma coordinate is defined by the composition formula (ISO/IEC 10646) for the composed range U+AC00--U+D7A3:
+Hash functions serve several roles. A coordinate primitive addresses the addressing role directly and composes with the others.
 
-$$C(i,m,f) = \text{U+AC00} + 588i + 28m + f, \quad 0 \leq i < 19,\; 0 \leq m < 21,\; 0 \leq f < 28$$
+| Domain | Role of the hash | Replaced by a coordinate primitive |
+|--------|------------------|------------------------------------|
+| Identifier generation | hash(data) for an identifier | yes |
+| Map key | hash(key) for a bucket index | yes |
+| Content addressing | data digest as a storage address | partially |
+| Integrity checking | data hash for tamper detection | no |
+| Digital signatures | hash-then-sign for non-repudiation | no |
+| Key derivation | key expansion | no |
 
-Of 65,536 representable 16-bit states, 11,172 satisfy this formula. The remaining 54,364 are structurally invalid and hardware-detectable. Each valid value carries three interpretations: a Unicode code point for flat addressing, a triple-axis coordinate for structural queries, and a Unicode character for display.
-
-{{< include ./_include/fig-3d-decode.qmd >}}
-
-| Property | Value |
-|----------|-------|
-| Coordinate space | 19 (Axis 0) x 21 (Axis 1) x 28 (Axis 2) = **11,172** valid 16-bit values |
-| Invalidity margin | 54,364 of 65,536 states are structurally invalid (hardware-detectable) |
-| 1-D interpretation | Unicode code point U+AC00--U+D7A3 (character encoding) |
-| 3-D interpretation | (Axis 0, Axis 1, Axis 2) coordinate (structural positioning) |
-| Display interpretation | Unicode character (debugging aid, zero exposure in the process) |
-
-CoordPath composition extends the address space linearly with Coord count:
-
-| Coords | Axes | Identifier space | Equivalent to |
-|--------|------|-----------------|---------------|
-| 1 | 3 | $1.12 \times 10^4$ | Sensor tags |
-| 6 | 18 | $1.94 \times 10^{24}$ | UUID scale |
-| 10 | 30 | $2.69 \times 10^{40}$ | Exceeds 128-bit |
-| 19 | 57 | $1.94 \times 10^{77}$ | SHA-256 scale |
-
-The decoder extracts three axis fields from a 16-bit input in a combinational path: range check, field extraction (constant multiply-shift division by 588 and 28), and axis validation. The shift-subtract structure is 206 generic cells (232 as two-input gates); the multiply-shift structure that closes the board clock is 478 generic cells (588 as two-input gates).
-
-## What problem Tagma solves
-
-Hash-based identity generation costs approximately 10,000 gates and 64-75 cycles per operation. The Tagma decoder replaces this with 478-588 gates for the multiply-shift structure (206-232 for the shift-subtract variant) and one clock at the documented clock constraint -- a 17-21x reduction in hardware cost for the current decoder (about 30x for the smaller structure) and a 64-75x reduction in latency.
-
-For larger identifier spaces, Coords compose linearly. Each Coord adds a factor of 11,172 to the addressable space (see benchmark table for addressable space per variant).
-
-## The cost of hashing: what Tagma removes
-
-*CoordSpace* is the Rust type family that realizes the Tagma core primitive: a generic direct-address array indexed by coordinate, zero hash and collision. The benchmarks below compare its performance against standard hash maps.[^benchmarks]
-
-SHA-256 requires ~10,000 gates and 64-75 cycles per operation, then needs collision resolution and dynamic resizing. UUID generation requires entropy and delivers probabilistic uniqueness. Tagma replaces all of this with a combinational decoder and a 16-bit register. A single Coord covers 11,172 identifiers; six Coords (18 axes) exceed typical distributed system needs; nineteen match SHA-256's $2^{256}$ space.
-
-Measured lookup latency: 0.39 ns for a single-Coord native CoordSpace (dense array, no allocator) vs 227 ns for SHA-256 (582x). Native CoordSpace is flat across all N: 0.39 ns at every depth, because every Coord resolves to a single array load regardless of Coord count. The tree fallback (CoordSpaceN) scales linearly with N: 2.69 ns at N=3, 58.6 ns at N=19, because each level requires a heap dereference and enum match. Recursive depth is bounded by schema, not by data volume: $10^4$ and $10^{77}$ entries both cost $N$ dereferences in the fallback path, while the native dense path costs a constant 0.39 ns.
-
-Nonexistent prefix lookup: CoordSpace 1.65 ns (structural, navigates to the branch and returns None) vs HashMap 23.05 ms (14.0Mx, full scan of 10M entries; HashMap has no structural prefix index). Sparse get at 10M entries: CoordSpaceN2 completes all 10M operations in 44.9 ms vs HashMap 1.05 s (23.4x).
-
-This is the elimination of hashing itself, not replacing HashMap as a storage, which is one of the fastest general-purpose hash-based storages by C-grade machine code. Tagma matching or exceeding this baseline is incidental: HashMap degrades linearly while Tagma does not.
-
-{{< include _include/bench/fig-bench-identity.qmd >}}
-
-SHA-256 lookup costs 227 ns; the tree fallback (CoordSpaceN) reaches $2^{256}$ at 19 Coords for 58.6 ns (3.9x). The native dense path (CoordSpace / CoordSpace2 / CoordSpaceM3) holds at a flat 0.39 ns.
-
-{{< include _include/bench/fig-bench-address-space.qmd >}}
-
-Address space grows with N; the tree fallback lookup cost scales as O(N), while the native dense path is O(1) flat. Tagma recursion k=1 reaches $10^{231}$ identifiers (SHA-512 space × $10^{77}$) at 171 ns, exceeding every hash system at a fraction of the cost.
-
-| Metric | SHA-256 | CoordSpace (N=1) | CoordSpace2 (N=2) | CoordSpaceM3 (N=3) | CoordSpaceN (any N) |
-|--------|---------|------------------|-------------------|--------------------|--------------------|
-| Latency per lookup (ARMv8.4-A) | 227 ns | 0.39 ns | 0.39 ns | 0.40 ns | 0.94-40.8 ns |
-| Allocation | -- | Inline 22 KB | Heap 119 MB | Mmap 1.27 TB | Sparse tree |
-| Identity size | 32 bytes | 2 bytes | 4 bytes | 6 bytes | $2N$ bytes |
-| Addressable space | $2^{256}$ | $1.12 \times 10^4$ | $1.25 \times 10^8$ | $1.39 \times 10^{12}$ | variable |
-| Collision | probabilistic ($2^{-128}$) | deterministic zero | deterministic zero | deterministic zero | deterministic zero |
-| Tagma | -- | Complete | Complete | Complete | Fallback |
-
-:::{ layout-ncol=2 }
-
-{{< include _include/bench/fig-bench-spatial.qmd >}}
-
-{{< include _include/bench/fig-bench-edge.qmd >}}
-
-:::
-
-Spatial query: CoordSet bitwise AND resolves compound axis filters at 329 Melem/s, 137x faster than HashMap scan. Edge: CS2 sparse get sustains 23.4x at 10M entries; CoordSpaceN19 get shows the 19-dereference cost (0.50x); drain is 0.72x on the full space.
-
-:::{ layout-ncol=2 }
-
-{{< include _include/bench/fig-bench-bulk.qmd >}}
-
-{{< include _include/bench/fig-bench-micro.qmd >}}
-
-:::
-
-Bulk operations: CoordSpace outperforms HashMap by 14.6-17.3x across all operations on the full 11,172-entry space. The single-get microbenchmark isolates the per-operation cost: 0.82 ns vs 8.50 ns.
-
-:::{ layout-ncol=2 }
-
-{{< include _include/bench/fig-bench-stress.qmd >}}
-
-{{< include _include/bench/fig-bench-deep.qmd >}}
-
-:::
-
-Stress test: under 500,000 interleaved insert, get, remove, and update operations, CoordSpace completes in 3.64 ms vs HashMap 12.2 ms. Deep tree: CoordSpace2 and CoordSpaceM3 (dense, N=2 and VM N=3) reach 0.05 µs for 100 gets (0.39 ns per access), CoordSpaceN19 incurs tree traversal cost (7.04 µs), and HashMap stays at 3.53 µs. Nonexistent key lookup favors dense encoding (0.39 ns) over tree depth (2.30 ns) and hash miss (20.1 ns).
-
-Tagma assigns every point in a geometric space a structural address that is simultaneously a coordinate, an identifier, and a computation target. HashMap stores values by hashing keys by comparison. Querying this space is spatial computation: axis projection, set membership, proximity, and coordinate slicing are arithmetic operations, not index scans. The figures above measure the consequence: HashMap degrades with data volume; the coordinate space does not.
-
-Cross-validation from hardware verification: ev (ExaVerif) confirms the same structural result on real RISC-V instruction encoding spaces. At [CVA6 CV-X-IF](/projects/ev/cva6) scale, structural enumeration verifies the full 33M-combination encoding space in 18.5 ms versus 18.0 s for the standard pipeline, a 973x speedup; the [Ibex RV32IMCB Report](/projects/ev/ibex.html) space shows the same pattern at 524,288 combinations, 79x.
-
-## Resource efficiency at 10M scale
-
-{{< include _include/bench/fig-resource-efficiency.qmd >}}
-
-Three allocation strategies produce distinct resource profiles. CoordSpace2 (dense) preallocates the full 11,172 x 11,172 grid as a flat array: 119 MB, one allocation call, one cache miss per lookup. Cost is fixed regardless of occupancy: at 10K entries the 11900 B/entry overhead is high, but at 10M entries it drops to 11.9 B/entry. CoordSpaceN2 (tree) allocates one 44 KB leaf node per written prefix (11,172-slot). Memory scales with prefix count, not entry count: 10001 allocations for 10K entries across a handful of prefixes, 45 B/entry at this density. HashMap allocates per-entry: 10 million insertions produce 10 million allocation calls, each with malloc overhead, bucket resizing, and rehashing.
-
-The practical consequence: dense eliminates allocation entirely but pays a fixed memory floor. Tree memory is fixed at prefix-creation time and independent of per-prefix density. HashMap's footprint and allocation cost grow with every entry and exceed both coordinate-space strategies at scale.
-
-Secondary benchmarks confirm the same scaling pattern across all depths. CoordSpaceN2 insert/get at 1,000 entries completes in 791 µs (insert) and 4.99 µs (get). At 100,000 entries with 1,000 unique prefixes, CoordSpaceN2 insert allocates nodes in 15.6 ms while HashMap inserts in 6.6 ms without preallocation; get is 48.2 µs vs 32.1 µs. These non-core paths follow the expected tradeoff: tree node allocation overhead at small scale inverts at large scale where HashMap's per-entry cost compounds.
-
-## Verification by exhaustive enumeration
-
-The Tagma coordinate space is exhaustively enumerable: 65,536 possible 16-bit values, of which exactly 11,172 satisfy the composition formula. A verification harness generates all 65,536 inputs, applies the decoder specification, and records every result. The bijection is verified by enumeration: no collisions, no unassigned values within the block. Every implementation, hardware or software, can be verified against the same ground truth in milliseconds on any commodity system.
-
-A SHA-256 engine cannot be exhaustively verified across its full input space. The Tagma coordinate space can, because it is bounded and its formula is closed-form.
-
-## Comparison
-
-| Method | Identifier size | Generation cost | Collision | Lookup |
-|--------|----------------|-----------------|-----------|--------|
-| Pointer | 32-64 bits | zero | none | direct |
-| Hash (SHA-256) | 256 bits | ~10K gates, 64-75 cycles | probabilistic | hash table + resolution |
-| UUID | 128 bits | entropy-dependent | probabilistic | hash table |
-| CAM | per-bit comparison | 9-16 transistors/bit | none | associative |
-| **Tagma** | **16 bits** | **1 cycle (combinational)** | **none (formulaic)** | **direct (coordinate = address)** |
-
-## What Tagma Replaces and What It Does Not
-
-| Domain | Hash Role | Tagma Replaces? |
-|--------|----------|-----------------|
-| ID generation | hash(data) for unique identifier | **Yes** |
-| Hash map key | hash(key) for bucket index | **Yes** |
-| Content addressing | data hash as storage address | **Partial** |
-| Integrity verification | data hash for tamper detection | **No** (retain SHA-256) |
-| Digital signatures | hash-then-sign for non-repudiation | **No** (retain Ed25519) |
-| Key derivation | HKDF for key expansion | **No** (retain HKDF) |
-
-The entries marked **No** are not limitations; they reflect a deliberate composition strategy. An identifier can be generated by SHA-256 and then encoded as Tagma coordinates at write time with near-zero overhead -- a single modulo operation per hash block. From that point forward, every read operation uses Tagma's native O(1) direct access regardless of how the identifier was originally produced. The cryptographic cost is paid exactly once at write time; all subsequent accesses benefit from the structural address space.
-
-This composition pattern extends beyond cryptography to every domain in the table. Each domain can adopt Tagma at its own pace -- replacing the hash step where possible, wrapping it where necessary -- while always reading at Tagma speed. The result is a universal addressing layer that different applications (cryptographic content addressing, distributed node identification, sensor networks, real-time object tracking) share without compromising their domain-specific requirements.
+The boundary is compositional: a coordinate primitive addresses the addressing role. An identifier may still be produced by a cryptographic hash and encoded as coordinates at write time; subsequent reads use coordinate addressing. Each domain adopts the primitive where it applies and retains cryptographic operations where they remain necessary.
 
 ## Coordination layer
 
-The coordination layer extends Tagma's arithmetic to physical topologies without modifying the core:
+The coordination layer extends the same arithmetic across physical topologies without changing the primitive.
 
-**Recursive coordinate space.** The composition formula admits unbounded $k$ levels of recursion. A 19-Coord sequence at $k=0$ occupies the SHA-256 scale; at $k=1$ each of its three axes is itself a full 19-Coord sequence.
+- Recursive coordinate space. The composition admits unbounded recursion. At level $k$ each axis is itself a coordinate space, and the cardinality follows $S_k = S_{k-1}^3$.
+- Self-routing. A coordinate path carries its own address. Given the path and a recursion level, a node determines whether each sub-axis is local or remote from the topology function, with no routing table lookup.
+- Axis fungibility. The axes carry no intrinsic semantics. A deployment may assign region, shard, or timestamp to any axis; composition, decomposition, and linearisation are invariant under reassignment.
 
-**Self-routing.** A Coord sequence carries its own address. Given a sequence and current recursion depth, any node determines whether each sub-axis is local or remote by applying the topology function $\phi_k$. No routing table lookup is required.
-
-**Axis fungibility.** The three axes carry no intrinsic semantics. Axis 0 may represent "region", "shard", or "timestamp" depending on deployment. The coordinate arithmetic -- composition, decomposition, linearisation -- is invariant.
-
-## Data Structures
-
-The Tagma coordinate space is implemented as a Rust library providing:
-
-- **Coord** -- A 16-bit value guaranteed structurally valid. Constructable from raw index, Unicode code point, character, or the three axes.
-- **CoordSet** -- A 1.4 KB bit array over the coordinate space. Insert, remove, membership: single-bit operations. Union, intersection, difference: bitwise over 175 machine words.
-
-The CoordSpace family follows a three-tier design that scales from embedded to datacenter:
-
-| Variant | Allocation | Access | Latency | Tagma |
-|---------|-----------|--------|---------|-------|
-| CoordSpace (N=1) | Inline 22 KB | Single load | 0.39 ns | Complete |
-| CoordSpace2 (N=2) | Heap 119 MB | Single load | 0.39 ns | Complete |
-| CoordSpaceM3 (N=3) | Mmap 1.27 TB | Single load | 0.40 ns | Complete |
-| CoordSpaceN\<N\> (any N) | Sparse tree | N dereferences | 0.94-40.8 ns | Fallback |
-
-- **CoordSpace (N=1)** -- Dense inline array, 22 KB stack allocation for the full single-Coord space. No heap, no allocator. Single-load O(1) access, zero collisions, zero hashing.
-- **CoordSpace2 (N=2)** -- Dense heap allocation, 119 MB covering the full two-Coord space. Same single-load O(1) guarantee as N=1.
-- **CoordSpaceM3 (N=3)** -- Dense mmap allocation, 1.27 TB with MAP_NORESERVE for the full three-Coord space. Physical pages fault on demand. Same single-load O(1) latency.
-- **CoordSpaceN\<N, V\>** (any N) -- Multi-Coord direct-address tree indexed by CoordPath. Fixed compile-time depth N (2, 6, 12, 19). N dereferences per lookup. Variable-depth DynCoordSpace for `&[Coord]` runtime paths. Used as fallback when the dense variants exceed system memory.
-
-## Application domains
-
-**Embedded systems.** The 11,172-identifier space fits in a 22 KB no-allocator array: one load, no hashing, no collisions.
-
-**LLM inference cache.** KV caches indexed by token prefixes use CoordPath-based direct access: production cache sizes ($10^4$--$10^7$) are covered by 2--4 Coords, with zero hash computation.
-
-**Graph and multi-dimensional query.** Each node maps to a Coord, each edge type to a CoordSet. Adjacency reduces to a bitwise AND over 175 machine words -- no index intersection.
-
-**General-purpose addressing.** Replaces UUIDs, hash keys, and sequence numbers with shorter, faster, deterministic identifiers.
-
-## Boundaries
-
-Tagma replaces hash-based identity generation and addressing. SHA-256 remains for signatures, Merkle proofs, and integrity verification. Encryption, authentication, and key derivation are outside the primitive's scope. The two strategies compose: SHA-256 output encoded as 19 Coords is more readable than 64 hex characters while preserving $2^{-256}$ collision probability.
-
-synTagma is built on open international standards and runs on open ISA (RISC-V), unencumbered by proprietary licensing or regional dependencies. The Tagma primitive is a neutral, sovereign coordinate space for the global computing landscape.
-
-## Design from 1443: a writing system becomes an address space
-
-This block was allocated in Unicode 2.0 (1996).[^hangul-coord-structure] Its encoding formula provides three independent axes, Axis 0, Axis 1, and Axis 2, the coordinate ranges used by Tagma. This structure is analogous to an apartment building numbering system: given "101", you know the floor and room without a central directory. Tagma uses this pre-existing coordinate space as a universal address space, eliminating the need for hash-based directories.
-
-## Minimum-class device demonstration
-
-The addressing claim has been carried to a minimum-class target: an ESP32-S3 board with 512KB of SRAM, where the record layer is addressed by twenty-code-point coordinates over a flash partition and keeps its records across resets. The run and its measurements are in the [primitive document](/projects/syntagma/tagma/#sec-minimum-device).
+These properties follow from the four structural properties.
 
 ## Documents
 
-The primitive family and its application domains are organized as follows:
+The Tagma whitepaper is the public specification of Tagma Unicode. Other family specifications are available under evaluation agreements.
 
-| Document | Description |
-|----------|-------------|
-| [Tagma](/projects/syntagma/tagma/) | Primitive whitepaper: coordinate space, decoder, coprocessor, compliance, benchmarks, SEU analysis |
-| [TagmaMap](/projects/syntagma/tagma-map) | Hashless Key-Value Storage (CoordSpace type paper) |
-| [TagmaGeo](/projects/syntagma/tagma-geo) | Spatial Query Layer on Structural Coordinate Spaces (CoordCube type paper) |
-| [TagmaMatrix](/projects/syntagma/tagma-matrix) | Coordinate-addressed rank-2 matrices, the integer product, and the wire form (Matrix type paper) |
-| [Serialization](/projects/syntagma/tagma/serialization) | Base11172: human-readable, self-validating serialization |
-| [Identification](/projects/syntagma/tagma/identification) | Content-addressable identity without hash functions (application domain) |
-| [Security](/projects/syntagma/tagma/security) | Integrity, authorization, audit, and non-repudiation on a structural coordinate space (application domain) |
-| [Signal](/projects/syntagma/tagma/signal) | Structural coordinate transmission: the coordinate is the message (application domain) |
-| [Hardware](/projects/syntagma/hardware) | Hardware implementation of the Tagma primitive: RTL, synthesis, FPGA demo, chton SRAM |
-| [Memory](/projects/syntagma/hardware/memory) | Three-dimensional SRAM decode and the chton SRAM segment store |
-| Vec *(forthcoming)* | Vector processing over structural coordinates |
-| [Tagma benchmarks](/projects/syntagma/tagma/#sec-appendix-benches) | 51 microbenchmarks across 12 criterion groups: identity generation, spatial query, edge cases at 10M entries, deep trees, mixed-operation stress tests |
-| [Ibex RV32IMCB Report](/projects/ev/ibex.html) | Exhaustive RISC-V verification using structural enumeration: 79x speedup |
-| [CVA6 CV-X-IF Verification](/projects/ev/cva6) | At 33M scale, structural enumeration achieves 973x speedup |
+| Document | Description | Availability |
+|----------|-------------|--------------|
+| [Tagma Unicode](/projects/syntagma/tagma/) | Coordinate space, conformance, and boundaries | Public |
+| TagmaMap | Coordinate-space key-value map | Evaluation agreement |
+| TagmaGeo | Spatial query over coordinate spaces: projection, range, proximity, distance | Evaluation agreement |
+| TagmaMatrix | Coordinate-addressed rank-2 matrices, integer product, wire form | Evaluation agreement |
+| Serialization | Self-validating text serialization of coordinate paths | Evaluation agreement |
+| Identification | Content-addressable identity over a coordinate space | Evaluation agreement |
+| Security | Integrity, authorization, audit, and non-repudiation over a coordinate space | Evaluation agreement |
+| Signal | Structural coordinate transmission | Evaluation agreement |
+| Vec (forthcoming) | Vector processing over structural coordinates | Forthcoming |
+
+## Scope
+
+This page describes the class of structural coordinate primitives, its membership properties, the first published member, and the family map. It does not define hash functions, cryptographic operations, record formats or record-level address derivation, numeric representation, byte framing, interprocess conventions, storage media, time sources, policy, or empirical measurements. Each member specification states its own conformance conditions and boundaries; empirical evidence cites the member revision it tests.
 
 ## Contact
 
-For inquiries or research collaboration: [syntagma@ssccs.org](mailto:syntagma@ssccs.org).
-
-[^syntagma]: synTagma is an independent pre-release project under the SSCCS Initiative.
-[^spec-status]: Pre-silicon estimate based on the gate-level specification; actual gate count and cycle timing will be confirmed through standard-cell synthesis and static timing analysis with the coprocessor (e.g. RISC-V XIF).
-[^hangul-block]: The ranges 19, 21, and 28 derive from the Unicode block U+AC00--U+D7AF, which encodes the compositional writing system. The composition formula is defined in ISO/IEC 10646.
-[^benchmarks]: All benchmarks were run with cargo bench, criterion on ARMv8.4-A.
-[^hangul-coord-structure]: The constants 19, 21, and 28 correspond to the number of initial consonants, medial vowels, and final consonants in Hangul (invented 1443), the compositional writing system encoded in block U+AC00--U+D7AF.
+synTagma is an independent pre-release project under the SSCCS Initiative. For inquiries or research collaboration: [syntagma@ssccs.org](mailto:syntagma@ssccs.org).
 
 {{< include ../../_include/_license.md >}}

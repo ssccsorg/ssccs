@@ -1,11 +1,11 @@
 ---
 title: "Tagma"
-subtitle: "Hashless coordinate primitive in the fixed 16-bit Unicode composition block"
-date: 2026-12
+subtitle: "A coordinate primitive in the fixed 16-bit Unicode composition block"
+date: 2026-07
 date-format: "MMMM, YYYY"
 version-prefix: tagma-doi.org/10.5281/zenodo.21302508
 version-mark: true
-bibliography: ../_include/reference.bib
+bibliography: ./reference.bib
 csl: ../../../_include/ieee.csl
 metadata-files:
     - ../../../_include/author.founder.yml
@@ -80,7 +80,7 @@ Tagma[^tagma-etym] is a coordinate primitive defined over the contiguous 16-bit 
 
 ## Introduction {#sec-introduction}
 
-Unicode is an international standard that assigns each script a fixed range of code points in a shared encoding space. The Hangul syllables occupy the contiguous Basic Multilingual Plane block U+AC00..U+D7A3 [@unicode-hangul-block]. The block follows a closed-form composition rule [@iso10646-hangul] [@karlsson2003arithmetic]:
+Unicode is an international standard that assigns each script a fixed range of code points in a shared encoding space. The contiguous Basic Multilingual Plane block U+AC00..U+D7A3 is the Hangul block [@unicode-hangul-block]. The block follows a closed-form composition rule [@iso10646-hangul] [@karlsson2003arithmetic]:
 
 $$C(i,m,f) = \text{U+AC00} + 588i + 28m + f, \quad 0 \leq i < 19,\; 0 \leq m < 21,\; 0 \leq f < 28.$$
 
@@ -121,7 +121,7 @@ C(i,m,f) = U+AC00 + 588i + 28m + f"];
 """)
 ```
 
-The comparison of writing systems is in Appendix @sec-appendix-scripts. Among the scripts compared there, Hangul is the only one that combines a contiguous valid range with a complete three-axis decomposition. The constants U+AC00, U+D7A3, 11,172, 588, and 28 are fixed by the standard, so the specification has no configuration parameters.
+The comparison of writing systems is in Appendix @sec-appendix-scripts. Among the scripts compared there, the script of this block is the only one that combines a contiguous valid range with a complete three-axis decomposition. The constants U+AC00, U+D7A3, 11,172, 588, and 28 are fixed by the standard, so the specification has no configuration parameters.
 
 ## The Coordinate Space
 
@@ -319,7 +319,7 @@ Each window encodes one coordinate value. The table gives values of $w$ for repr
 | 36 | `010` | | |
 | 1,295 | `0zz` | | |
 
-At depth 20 the text is 60 bytes, the same length as the 20 precomposed syllables it replaces, since one syllable occupies three bytes in UTF-8. The syllable spelling is excluded for two reasons that belong to the text carrier. A precomposed Hangul syllable has a canonical decomposition into conjoining jamo, so any normalization step rewrites the character and the coordinate identity does not survive it; and a text carrier restricted to ASCII or to a legacy code page cannot represent the syllable. The base-36 alphabet is ASCII, has no normalization form, and avoids both failure modes. The text is a representation of the path: $T_N$ is injective, and its inverse is window parsing followed by the inverse of $w$.
+At depth 20 the text is 60 bytes, the same length as the 20 precomposed syllables it replaces, since one syllable occupies three bytes in UTF-8. The syllable spelling is excluded for two reasons that belong to the text carrier. A precomposed syllable of this block has a canonical decomposition into conjoining jamo, so any normalization step rewrites the character and the coordinate identity does not survive it; and a text carrier restricted to ASCII or to a legacy code page cannot represent the syllable. The base-36 alphabet is ASCII, has no normalization form, and avoids both failure modes. The alphabet carries no linguistic content, so the canonical text has no translation or localization cost. The text is a representation of the path: $T_N$ is injective, and its inverse is window parsing followed by the inverse of $w$.
 
 ## Recursive State Space Expansion
 
@@ -346,7 +346,6 @@ For a 19-coordinate base, $S_0 \approx 8.21 \times 10^{76}$, and
 $$S_1 = (R^{19})^3 = R^{57} \approx 5.54 \times 10^{230}, \qquad S_2 = S_1^3 \approx 1.70 \times 10^{692}.$$
 
 The estimated number of atoms in the observable universe is approximately $10^{80}$; the ratio is $S_1 / 10^{80} \approx 5.54 \times 10^{150}$. The formula admits unbounded $k$, and every fixed $k$ defines a finite cardinality.
-
 
 ## Direct Structural Addressing {#sec-paradigm-shift}
 
@@ -393,10 +392,10 @@ U+AC00 + 588i + 28m + f"];
 
 The coordinate value is a fixed-width code point, and its offset $d$ is its position in the ordered set of 11,172 valid values. Queries over axis values are arithmetic predicates over the decoded triple:
 
-* An axis-0 range $i_1 \leq i \leq i_2$ corresponds to the contiguous interval $[588i_1,\, 588i_2 + 587]$ in $d$.
-* With axis 0 fixed at $i$, an axis-1 range $m_1 \leq m \leq m_2$ corresponds to the interval $[588i + 28m_1,\, 588i + 28m_2 + 27]$.
-* With axes 0 and 1 fixed, an axis-2 range $f_1 \leq f \leq f_2$ corresponds to the interval $[588i + 28m + f_1,\, 588i + 28m + f_2]$.
-* A product box $I' \times M' \times F'$ is the finite union of such intervals over the fixed preceding axes.
+- An axis-0 range $i_1 \leq i \leq i_2$ corresponds to the contiguous interval $[588i_1,\, 588i_2 + 587]$ in $d$.
+- With axis 0 fixed at $i$, an axis-1 range $m_1 \leq m \leq m_2$ corresponds to the interval $[588i + 28m_1,\, 588i + 28m_2 + 27]$.
+- With axes 0 and 1 fixed, an axis-2 range $f_1 \leq f \leq f_2$ corresponds to the interval $[588i + 28m + f_1,\, 588i + 28m + f_2]$.
+- A product box $I' \times M' \times F'$ is the finite union of such intervals over the fixed preceding axes.
 
 Projection, range, and proximity therefore use the fields and the composition arithmetic directly.
 
@@ -437,6 +436,8 @@ with exactly $2(d-1)$ multiply-add operations for $L_d$ and $d$ division-remaind
 A digest function produces an address by destroying the internal structure of the key; the lookup is then indirect. A coordinate retains its structure as its position. The operation count of $L_d$ and its inverse is fixed by $d$ and by the schema and is independent of the number of stored entries.
 
 For a depth-$d$ path, the axis fields are recovered by applying the atomic decoder to each coordinate, which costs $d$ decodes of the fixed five-step decoding sequence above. A query that filters on a single axis projects that field and compares it; a query that filters on several axes composes the predicates over the corresponding fields.
+
+Query cost depends on the operation and on the implementation. An implementation that stores the paths of a fixed depth in a direct-addressed array answers a point lookup with one indexed access after the linearization, independent of the number of stored entries; an implementation that materializes only occupied paths performs one indexed access per coordinate, so $O(d)$ accesses. A range, box, or proximity query enumerates the paths in the region it covers, at $O(d)$ per path. The operation counts depend on the schema depth and the operation; the wall-clock time of an implementation depends on its memory hierarchy and is not part of the specification.
 
 ## Comparison with Existing Paradigms
 
@@ -512,6 +513,7 @@ At depth 2 the path $(0, 11{,}171)$ has linear index $L_2(0,11{,}171) = 0 \cdot 
 This specification defines the coordinate space, its composition and inverse maps, path concatenation and linearization, the canonical text, axis distance, prefix order, boxes, and the conformance conditions over those objects. It does not define:
 
 - hash functions, cryptographic digests, signatures, encryption, authentication, and key derivation;
+- numeric representation of values, byte framing, and interprocess conventions;
 - record formats, record-level address derivation, storage media, wear, recovery, and behavior after power loss. Record-level address derivation is defined separately on top of this coordinate space;
 - time sources, clocks, scheduling, or timing guarantees;
 - policy, authorization, or implementation behavior beyond the conformance conditions.
@@ -537,13 +539,13 @@ Empirical evidence, including hardware runs, conformance tests, and measurements
 
 ## Script Comparison {#sec-appendix-scripts}
 
-The table compares writing systems in Unicode. Mainstream computing alphabets (ASCII/Latin, Cyrillic, Greek, Hebrew) are atomic assignments with no combinatorial structure. Devanagari, Thai, and Tibetan combine consonants and vowels with irregular joining rules; not every combination maps to a predefined code point, so no closed-form three-axis decomposition exists. Braille is genuinely combinatorial, but as a $2^6$ dot bit pattern rather than a three-axis algebra. Hangul Jamo composes characters as conjoining code-point sequences, so the composition exists but spans multiple code points instead of one closed-form block. Ethiopic and Cherokee are syllabaries: each character is an individually assigned code point, a one-dimensional enumeration. Among the scripts compared here, Hangul is the only one that combines a fully contiguous BMP valid range with a complete three-axis decomposition.
+The table compares writing systems in Unicode. Mainstream computing alphabets (ASCII/Latin, Cyrillic, Greek, Hebrew) are atomic assignments with no combinatorial structure. Devanagari, Thai, and Tibetan combine consonants and vowels with irregular joining rules; not every combination maps to a predefined code point, so no closed-form three-axis decomposition exists. Braille is genuinely combinatorial, but as a $2^6$ dot bit pattern rather than a three-axis algebra. Jamo sequences compose characters as conjoining code-point sequences, so the composition exists but spans multiple code points instead of one closed-form block. Ethiopic and Cherokee are syllabaries: each character is an individually assigned code point, a one-dimensional enumeration. Among the scripts compared here, the script of this block is the only one that combines a fully contiguous BMP valid range with a complete three-axis decomposition.
 
 ::: {tbl-colwidths="[20, 20, 25, 25, 10]"}
 
 | Script | Contiguous Address | Combinatorial Structure | 3-Axis Decomposition | Compatible? |
 |--------|-------------------|----------------------|--------------------------|-------------------|
-| Hangul | Y U+AC00..U+D7A3 | Y 19x21x28, no exceptions | Y Onset-Nucleus-Coda | Y |
+| Block script | Y U+AC00..U+D7A3 | Y 19x21x28, no exceptions | Y Onset-Nucleus-Coda | Y |
 | ASCII | Y U+0000-U+007F | N | N | N |
 | Cyrillic | Y U+0400-U+04FF | N | N | N |
 | Greek | Y U+0370-U+03FF | N | N | N |
@@ -555,7 +557,7 @@ The table compares writing systems in Unicode. Mainstream computing alphabets (A
 | Thai | N | N (2D consonant+vowel) | N | N |
 | Tibetan | N | N (2D consonant+vowel) | N | N |
 | Braille | Y U+2800-U+28FF | Y (2^6 dot bit pattern) | N (bit pattern, no axis algebra) | N |
-| Hangul Jamo | Y U+1100-U+11FF | N (conjoining sequences) | N (multi-code-point composition) | N |
+| Conjoining jamo | Y U+1100-U+11FF | N (conjoining sequences) | N (multi-code-point composition) | N |
 | Ethiopic | Y U+1200-U+137F | N (1D syllabary) | N | N |
 | Cherokee | Y U+13A0-U+13FF | N (1D syllabary) | N | N |
 

@@ -2654,60 +2654,29 @@ The primitive has also been realised in fabric. On an ECP5 part the decoder is c
 
 The reference implementation measures the consequences of this structure on ARMv8.4-A silicon with cargo bench. Identity generation resolves in 0.39 ns for a single coordinate, against 227 ns for SHA-256. At 19 coordinates, the depth that matches the SHA-256 address space, the tree fallback costs 58.6 ns while the native dense path stays flat at 0.39 ns.
 
-{{< include ../projects/syntagma/_include/bench/fig-bench-identity.qmd >}}
 
 ### Addressable space and spatial query
 
-The addressable space grows as $11{,}172^N$, and lookup cost does not follow the space. The dense path holds at 0.39 ns at every depth; the tree fallback costs O(N) dereferences bounded by schema depth, independent of data volume. Coordinate queries are spatial computation: a compound axis filter resolves as bitwise AND over the coordinate set at 329 Melem/s, while a hash table scan of the same data sustains 2.4 Melem/s.[^tagma-bench]
+The addressable space grows as $11{,}172^N$, and lookup cost does not follow the space. The dense path holds at 0.39 ns at every depth; the tree fallback costs O(N) dereferences bounded by schema depth, independent of data volume. Coordinate queries are spatial computation: a compound axis filter resolves as bitwise AND over the coordinate set at 329 Melem/s, while a hash table scan of the same data sustains 2.4 Melem/s.
 
-:::{ layout-ncol=2 }
 
-{{< include ../projects/syntagma/_include/bench/fig-bench-address-space.qmd >}}
-
-{{< include ../projects/syntagma/_include/bench/fig-bench-spatial.qmd >}}
-
-:::
-
-[^tagma-bench]: The figures in this section are single-sourced: the same include files render in the [Tagma whitepaper](https://docs.ssccs.org/projects/syntagma/tagma/), [Tagma Identification](https://docs.ssccs.org/projects/syntagma/tagma/identification/), [TagmaMap](https://docs.ssccs.org/projects/syntagma/tagma-map/), and the [synTagma project brief](https://docs.ssccs.org/projects/syntagma), so this appendix carries the current measurements without duplication. The full benchmark suite (51 microbenchmarks across 12 criterion groups, including bulk, stress, deep-tree, resource-efficiency, and Map groups) and the reference implementation are documented in the [Tagma whitepaper benchmark appendix](https://docs.ssccs.org/projects/syntagma/tagma/#sec-appendix-benches).
 
 
 ### Coordinate Identity in Key-Value Storage {#sec-appendix-tagma-map}
 
-TagmaMap exposes a HashMap-compatible API (insert, get, remove, contains_key) backed by the coordinate space, replacing the hash layer with a closed-form arithmetic mapping: zero collision probability, no bucket probing, no resizing. On ARMv8.4-A silicon, string-key conversion costs 5 ns, roughly three times faster than SipHash-2-4, and CoordMap2 get latency is scale-invariant (22.0 ns at 10k, 21.4 ns at 1M, 22.1 ns at 10M) while HashMap rises with memory pressure; the native dense path reaches 0.39 ns, and spatial queries (prefix scans, axis projections, range queries) resolve as bitwise operations at 94 ns. One prominent case is the transformer KV cache, where lookup dominates memory traffic as context grows. Documentation: [TagmaMap](https://docs.ssccs.org/projects/syntagma/tagma-map/).
+TagmaMap exposes a HashMap-compatible API (insert, get, remove, contains_key) backed by the coordinate space, replacing the hash layer with a closed-form arithmetic mapping: zero collision probability, no bucket probing, no resizing. On ARMv8.4-A silicon, string-key conversion costs 5 ns, roughly three times faster than SipHash-2-4, and CoordMap2 get latency is scale-invariant (22.0 ns at 10k, 21.4 ns at 1M, 22.1 ns at 10M) while HashMap rises with memory pressure; the native dense path reaches 0.39 ns, and spatial queries (prefix scans, axis projections, range queries) resolve as bitwise operations at 94 ns. One prominent case is the transformer KV cache, where lookup dominates memory traffic as context grows.
 
 Realization insight. Because the coordinate is the address, the index layer disappears and lookup cost stops following data volume; the measured scale invariance is the empirical form of the structural-isolation claim.
 
-:::{ layout-ncol=2 }
-
-{{< include ../projects/syntagma/_include/bench/fig-bench-map-micro.qmd >}}
-
-{{< include ../projects/syntagma/_include/bench/fig-bench-map-scale.qmd >}}
-
-:::
 
 ### Hardware Realization of the Primitive {#sec-appendix-tagma-hardware}
 
-Tagma scope: one primitive definition, two realization substrates. The same composition formula evaluates in arithmetic in software and in logic gates in hardware, and the two must agree on every input. The hardware series measures the decoder on an open toolchain (Yosys, nextpnr, icetime): 478 cells in the ev-compatible generic schema and 588 cells at the 2-input gate level, with 201 LUT4 plus 41 carry cells on iCE40, closing the 12 MHz board clock at 16.79 MHz Fmax. The roughly 300-gate claim of the Tagma whitepaper holds for the naive shift-subtract decoder (206-232 cells); timing closure requires a multiply-shift structure at roughly 2.5x the gates. The hardware value is energy, determinism, and physical embedding: the N=1 dense case already fits in L1 cache, which software exploits at 0.38 ns per access. Every artifact is verified exhaustively over all 11,172 valid code points in three independent channels (formula, Rust reference, gate netlist), with formal equivalence between RTL and the synthesized netlist over all 2^16 inputs. On a device, the placed netlist is compared on the LP384 and the bitstream on the UP5K, each over all 65,536 code points. Documentation: [Hardware](https://docs.ssccs.org/projects/syntagma/hardware/).
+Tagma scope: one primitive definition, two realization substrates. The same composition formula evaluates in arithmetic in software and in logic gates in hardware, and the two must agree on every input. The hardware series measures the decoder on an open toolchain (Yosys, nextpnr, icetime): 478 cells in the ev-compatible generic schema and 588 cells at the 2-input gate level, with 201 LUT4 plus 41 carry cells on iCE40, closing the 12 MHz board clock at 16.79 MHz Fmax. The roughly 300-gate claim of the Tagma whitepaper holds for the naive shift-subtract decoder (206-232 cells); timing closure requires a multiply-shift structure at roughly 2.5x the gates. The hardware value is energy, determinism, and physical embedding: the N=1 dense case already fits in L1 cache, which software exploits at 0.38 ns per access. Every artifact is verified exhaustively over all 11,172 valid code points in three independent channels (formula, Rust reference, gate netlist), with formal equivalence between RTL and the synthesized netlist over all 2^16 inputs. On a device, the placed netlist is compared on the LP384 and the bitstream on the UP5K, each over all 65,536 code points.
 
 Realization insight. The scope is itself a realization of the model: the composition formula is the Segment address space made executable, and the substrate split shows that the primitive's identity is definitional, not material. The measured gate count bounds the physical footprint, and the three-channel exhaustive verification carries the cross-validation principle of the main text into silicon.
 
-:::{ layout-ncol=2 }
 
-{{< include ../projects/syntagma/_include/bench/fig-hw-gates.qmd >}}
 
-{{< include ../projects/syntagma/_include/bench/fig-hw-fmax.qmd >}}
-
-:::
-
-The primitive is also carried to layout. The registered demo top is synthesized to SkyWater 130 nm high-density cells and placed and routed by OpenROAD at a 12 MHz constraint. The placed run covers 4,430 µm² at 34% of the core, with +72.77 ns of setup slack and 0.00 total negative slack at that constraint, and draws 36.6 µW at one code point per clock, 57.8 µW at the tool's default activity; the combinational decode alone is 388 cells over 2,826 µm² with no sequential cells. Both figures are drawn from that flow's final GDS with the metal layers kept. The first carries `met1` through `met5`, with the power grid the darkest element; the second withholds `met4` and `met5`, so the signal routing stands alone. The placed logic occupies part of the die and fill rows span the rest, which is why the routing concentrates in one region of the frame.
-
-:::{ layout-ncol=2 }
-
-![The die from above.](../projects/syntagma/_include/figures/gds-die.svg){#fig-gds-die}
-
-![The same die without the power straps.](../projects/syntagma/_include/figures/gds-routing.svg){#fig-gds-routing}
-
-:::  
 
 ## Classical Parallelism Comparisons {#sec-appendix-classical-parallelism}
 
