@@ -1,7 +1,7 @@
 ---
 title: "Tagma"
 subtitle: "Hashless coordinate primitive in the fixed 16-bit Unicode composition block"
-date: 2026-07
+date: 2026-12
 date-format: "MMMM, YYYY"
 version-prefix: tagma-doi.org/10.5281/zenodo.21302508
 version-mark: true
@@ -76,787 +76,447 @@ format:
 
 ## Abstract {.unnumbered .unlisted}
 
-Tagma[^tagma-etym] is a computing primitive where the address *is* the coordinate, not a flat pointer, but a point in an N-dimensional geometric space. This is made possible by a fixed 16-bit contiguous Unicode block whose closed-form composition rule holds over *U+AC00..U+D7A3*, so every valid value is at once a 1-D address, a 3-D coordinate (Axis 0, Axis 1, Axis 2), and a compositional character. This triple interpretation gives a collision-free, hash-less, structurally addressable space [*-@sec-paradigm-shift*] and a combinational decoder that closes in one clock at the documented clock constraint[^tagma-hw]. The coordinate arithmetic admits unbounded N-Coord composition: the address space grows as $11,172^N$ while the index arithmetic grows as O(N) and a dense read stays constant. We present a gate-level decoder specification, a processor pipeline attachment reference (e.g., RISC-V XIF)[^tagma-repo], a hardware reference implementation [*-@sec-hardware*] of all three primitive operations (decode, compose, and distance) verified over their input spaces against the reference, formally equivalent to the synthesized netlist, and reproduced on an FPGA against the reference anchors with a negative control that shows the check can fail, a software reference implementation [*-@sec-appendix-rust*], a full benchmark suite [*-@sec-appendix-benches*], and a run of the record layer on a minimum-class device, with no operating system under the engine, where the address a writer computes is the address a reader computes [*-@sec-minimum-device*]. Measured in the software reference: a dense single-Coord lookup is 0.39 ns of throughput with the array resident in L1, and a 20-Coord tree lookup is 62 ns where SHA-256 takes 227 ns for one digest. The first is an array access and the second a dependent computation, so the pair is not a speed comparison. Structural prefix queries show the widest measured gap: a direct-address table answers a nonexistent prefix in 1.65 ns, where a hash table without a prefix index must scan ten million entries (23.05 ms); bit-set axis filters resolve compound queries at 329 Melem/s against a 2.4 Melem/s scan (137x); and 10M sparse gets complete in 44.9 ms against 1.05 s (23.4x). That standard is open, a public good whose composition rules carry no proprietary encumbrance. A production-scale validation in CERN's ROOT TTree read path confirms the model in petabyte-scale high-energy physics software [*-@sec-appendix-root-ttree*].
+Tagma[^tagma-etym] is a coordinate primitive defined over the contiguous 16-bit Unicode block U+AC00..U+D7A3. Every valid value is at once a one-dimensional code point, a three-axis coordinate $(i,m,f)$ in a $19\times21\times28$ lattice, and a compositional character, through the closed-form rule $C(i,m,f)=\text{U+AC00}+588i+28m+f$. The composition map is a bijection onto the block, and two Euclidean divisions give its inverse. Coordinate paths of depth $N$ form the space $\mathcal V^N$, linearize bijectively onto $\{0,\ldots,11{,}172^N-1\}$, and admit a canonical text of three base-36 characters per coordinate whose lexicographic order equals the linear order. Paths carry concatenation, prefix order, boxes, and axis-wise metrics. Recursive composition replaces an axis with a coordinate space of its own and preserves linearization; at recursion level $k$ the cardinality is $S_k = 11{,}172^{N\cdot3^k}$. Conformance is decided by finite conditions over the atomic space, the paths, and the canonical text.
 
 ## Introduction {#sec-introduction}
 
-Unicode is an international standard that assigns each script a fixed address in a shared encoding space. Within this space, this block [@unicode-hangul-block] occupies a contiguous 16-bit segment whose closed-form composition formula embeds three independent structural axes into every code point. Most content-addressed systems derive their identifiers from a hash function. This indirection layer imposes a predictable cost: gate area, cycle latency, storage overhead, and probabilistic collision resolution. Tagma shows that this fixed 16-bit block can replace the hash function entirely where cryptographic integrity is not required, using a combinational decoder.
+Unicode is an international standard that assigns each script a fixed range of code points in a shared encoding space. The Hangul syllables occupy the contiguous Basic Multilingual Plane block U+AC00..U+D7A3 [@unicode-hangul-block]. The block follows a closed-form composition rule [@iso10646-hangul] [@karlsson2003arithmetic]:
 
-The composition formula [@iso10646-hangul] [@karlsson2003arithmetic] is:
+$$C(i,m,f) = \text{U+AC00} + 588i + 28m + f, \quad 0 \leq i < 19,\; 0 \leq m < 21,\; 0 \leq f < 28.$$
 
-$$C(i,m,f) = \text{U+AC00} + 588i + 28m + f, \quad 0 \leq i < 19,\; 0 \leq m < 21,\; 0 \leq f < 28$$
+Tagma takes this rule as a coordinate primitive. The rule has no exceptions, the valid values form one interval of the 16-bit space, and the interval lies in the Basic Multilingual Plane. These properties make the value set a finite three-dimensional lattice whose axes are independently addressable and whose composition admits an arithmetic inverse.
 
 ## The Structural Conjunction
 
-Tagma rests on three structural properties and one durability guarantee. The absence of any of the three structural properties makes a Tagma-compatible coordinate space impossible:
+Tagma rests on three structural properties of the block and one stability property of the standard.
 
-**Exception-free three-axis composition.** Every valid character decomposes through the closed-form formula entries and no irregular exceptions. This is the definitional property: decoding is arithmetic, not a lookup, and the hardware validity check is a formula check. \
-**Contiguity.** The 11,172 valid values form a single contiguous run starting at U+AC00, so offset = code - U+AC00 is one subtraction and the space is a flat array: `*(base + coord)` is the entire lookup. Address is coordinate. \
-**BMP membership.** The block lies on Unicode's Basic Multilingual Plane Zero, the foundational layer that every implementation must support, so one character is one UTF-16 code unit: one u16, one register, one SRAM word.  
+| Property | Statement | Consequence |
+|----------|-----------|-------------|
+| Three-axis composition | every valid value has a unique triple $(i,m,f)$ through the closed-form rule | composition and decomposition are arithmetic |
+| Contiguity | the 11,172 valid values form a single interval from U+AC00 to U+D7A3 | the offset from U+AC00 is one subtraction |
+| BMP membership | the block lies in the Basic Multilingual Plane | every valid value is one 16-bit code unit |
+| Stability | the Unicode stability policy fixes the block and its constants | the lattice and its constants are permanent |
 
-Every valid 16-bit value carries **three simultaneous interpretations**: a 1-D Unicode address, a 3-D coordinate, and a compositional character. Internally, the 16 bits are organized as a 3-axis coordinate packed into a 16-bit word:
+Every valid value therefore carries three simultaneous interpretations: a one-dimensional Unicode code point, a three-dimensional coordinate in the $19\times21\times28$ lattice, and a compositional character.
 
-::: {.cell layout="[[50, 50]]"}
+```{python}
+#| label: fig-coordinate-lattice
+#| fig-cap: "The coordinate space: an axis triple composes to a valid code point, whose offset from U+AC00 is its linear position."
+dot("""
+digraph CoordinateLattice {
+    rankdir=LR;
+    node [shape=box];
+    axes [label="Axis triple (i, m, f)
+i in 0..18, m in 0..20, f in 0..27"];
+    formula [label="Composition
+C(i,m,f) = U+AC00 + 588i + 28m + f"];
+    code [label="Code point in U+AC00..U+D7A3
+11,172 valid values"];
+    offset [label="Linear position d = 588i + 28m + f
+0..11,171"];
+    axes -> formula;
+    formula -> code;
+    code -> offset [label=" subtract U+AC00"];
+}
+""")
+```
 
-{{< include ../_include/fig-man-frame.qmd >}}
+The comparison of writing systems is in Appendix @sec-appendix-scripts. Among the scripts compared there, Hangul is the only one that combines a contiguous valid range with a complete three-axis decomposition. The constants U+AC00, U+D7A3, 11,172, 588, and 28 are fixed by the standard, so the specification has no configuration parameters.
 
-{{< include ../_include/fig-3d-decode.qmd >}}
+## The Coordinate Space
 
-:::
+Let
 
-The durability guarantee is the open international standard itself: Unicode's stability policy fixes the block, keeping the constants (U+AC00, U+D7A3, 11,172, 588, 28) permanent, and Hangul is the only writing system in existence that satisfies all three structural properties. The full comparison, including near-miss combinatorial, syllabic, and supplementary-plane cases, is in Appendix: Script Comparison [*-@sec-appendix-scripts*].
+$$\mathcal C = \{\text{U+AC00},\ldots,\text{U+D7A3}\}, \qquad |\mathcal C| = 11{,}172,$$
+
+and let
+
+$$I = \{0,\ldots,18\},\qquad M = \{0,\ldots,20\},\qquad F = \{0,\ldots,27\}.$$
+
+The set sizes satisfy $19 \times 21 \times 28 = 11{,}172$ and $588 = 21 \times 28$. Define the offset
+
+$$\delta(i,m,f) = 588i + 28m + f$$
+
+and the composition map $C : I \times M \times F \to \mathcal C$ by
+
+$$C(i,m,f) = \text{U+AC00} + \delta(i,m,f).$$
+
+Proposition (Composition is a bijection). The map $C$ is a bijection from $I \times M \times F$ onto $\mathcal C$.
+
+Proof. For every triple, $0 \leq \delta(i,m,f) \leq 588 \cdot 18 + 28 \cdot 20 + 27 = 11{,}171$, so $C(i,m,f) \in \mathcal C$. Suppose $\delta(i,m,f) = \delta(i',m',f') = d$. Because $0 \leq 28m+f \leq 587 < 588$, Euclidean division by 588 gives $i = \lfloor d/588 \rfloor$. The remainder satisfies $28m+f = 28m'+f'$; Euclidean division by 28 then gives $m = \lfloor (d \bmod 588)/28 \rfloor$ and $f = d \bmod 28$. Hence $i=i'$, $m=m'$, and $f=f'$, and $C$ is injective. The domain and $\mathcal C$ both have 11,172 elements, and an injection between two finite sets of equal size is a bijection, so $C$ maps the domain onto $\mathcal C$.
+
+Define the decoder $D : \mathcal C \to I \times M \times F$ by
+
+$$D(c) = \left(\left\lfloor \frac{d}{588} \right\rfloor,\; \left\lfloor \frac{d \bmod 588}{28} \right\rfloor,\; d \bmod 28\right), \qquad d = c - \text{U+AC00}.$$
+
+Proposition (Decoder is the inverse). For every $c \in \mathcal C$, $C(D(c)) = c$; for every $(i,m,f) \in I \times M \times F$, $D(C(i,m,f)) = (i,m,f)$. Moreover, every $d \in \{0,\ldots,11{,}171\}$ decomposes into in-range axes, since $d < 588 \cdot 19$ gives $\lfloor d/588 \rfloor \leq 18$, $d \bmod 588 \leq 587$ gives $\lfloor (d \bmod 588)/28 \rfloor \leq 20$, and the final remainder is at most 27.
+
+The proof is the division algorithm applied twice. It also shows that membership in $\mathcal C$ is equivalent to the axis bounds: any value in the interval U+AC00..U+D7A3 has a unique in-range triple, and any value outside it is rejected. Of the 65,536 values of the 16-bit space, 11,172 are valid and 54,364 are invalid. The twelve filler code points U+D7A4..U+D7AF lie inside the Unicode block and outside $\mathcal C$, and they are rejected.
+
+Example. For U+B9E8, $d = \text{0xB9E8} - \text{0xAC00} = 3{,}560 = 588 \cdot 6 + 28 \cdot 1 + 4$, so $D(\text{U+B9E8}) = (6,1,4)$.
+
+## Primitive Operations
+
+Three partial operations over the coordinate space are defined.
+
+Composition takes a triple in the extended axis set $\{0,\ldots,31\}^3$ and returns a code point in $\mathcal C$ when $i<19$, $m<21$, and $f<28$; otherwise it reports an invalid triple. The operation is the map $C$ restricted to its in-range domain, and its output code point is $\text{U+AC00} + \delta(i,m,f)$.
+
+Decoding takes a 16-bit value and returns the triple $D(c)$ when $c \in \mathcal C$; otherwise it reports an invalid value. The extraction is the five-step sequence in the following table.
+
+| Step | Operation | Output | Range |
+|------|-----------|--------|-------|
+| 1 | $c - \text{0xAC00}$ | $d$ | 0 to 11,171 |
+| 2 | $\lfloor d/588 \rfloor$ | $i$ | 0 to 18 |
+| 3 | $d \bmod 588$ | $r$ | 0 to 587 |
+| 4 | $\lfloor r/28 \rfloor$ | $m$ | 0 to 20 |
+| 5 | $r \bmod 28$ | $f$ | 0 to 27 |
+
+Distance takes two valid coordinates. Write $D(a) = (i_a,m_a,f_a)$ and $D(b) = (i_b,m_b,f_b)$. The axis distance vector is
+
+$$\Delta(a,b) = \left(|i_a-i_b|,\; |m_a-m_b|,\; |f_a-f_b|\right),$$
+
+and the two scalar forms are the sum
+
+$$d_1(a,b) = |i_a-i_b| + |m_a-m_b| + |f_a-f_b|$$
+
+and the maximum $d_\infty(a,b) = \max\{|i_a-i_b|, |m_a-m_b|, |f_a-f_b|\}$. The vector $\Delta$ is symmetric and vanishes exactly when $a=b$, and it satisfies the componentwise triangle inequality; consequently $d_1$ and $d_\infty$ are metrics on $\mathcal C$. These functionals are defined over the decoded axes and are distinct from the bitwise Hamming distance between the 16-bit representations; a value and its neighbor in one axis have $d_1=1$ regardless of how many bits differ.
+
+Decoding and composition are inverses on their domains by the preceding propositions. The decomposition uses two divisions, two remainders, and one subtraction, independent of the input value.
 
 ## The Encoding Problem
 
-Variable-length encoding has architectural consequences that are independent of any particular implementation. Memory alignment is not guaranteed. Instruction decoding must detect boundary positions. Prefetch and pipeline efficiency are affected. These are structural properties of variable-length design, not engineering limitations. The structural constraint in Tagma arises from the fixed composition formula of this block. As established in the Structural Conjunction section, only 11,172 of 65,536 states satisfy the composition formula. A hardware decoder can distinguish valid from invalid states using combinational logic derived from that formula.
+A fixed-width code space has structural properties that variable-length encodings do not share. In a variable-length encoding, memory alignment, boundary detection, and random access depend on the content of the text. In a fixed-width space every value occupies the same storage unit, and validity is a property of the value itself.
 
-| Encoding | Storage unit | Addressable symbols | Wasted bits/unit | Fixed alignment | Structural HW check |
-|----------|-------------|-------------------|----------------|-----------------|---------------------|
-| ASCII | 1 byte (8 bits) | 128 of 256 | 1 bit (12.5%) | yes | no |
-| Latin-1 | 1 byte | 191 of 256 | variable | yes | no |
-| UTF-8 (English) | 1-4 bytes | unlimited | none for ASCII | no | no |
+| Encoding | Unit | Addressable symbols | Unused or invalid capacity | Fixed alignment | Structural validity test |
+|----------|------|---------------------|----------------------------|-----------------|--------------------------|
+| ASCII | 1 byte (8 bits) | 128 of 256 | 128 unassigned | yes | no |
+| Latin-1 | 1 byte | 191 graphic of 256 | 65 control positions | yes | no |
+| UTF-8 (English) | 1 to 4 bytes | unlimited | none for ASCII | no | no |
 | UTF-16 (BMP) | 2 bytes | 63,488 of 65,536 | 2,048 reserved | no | no |
-| UTF-32 | 4 bytes | unlimited | 75-88% for common use | yes | no |
-| **Tagma** | **2 bytes** | **11,172 of 65,536** | **54,364 structurally invalid (error detection)** | **yes** | **yes (54,364 invalid)** |
+| UTF-32 | 4 bytes | unlimited | 75 to 88% for common use | yes | no |
+| Tagma | 2 bytes | 11,172 of 65,536 | 54,364 invalid | yes | yes (membership in $\mathcal C$) |
 
-Because the coordinate is a fixed 16-bit BMP value, the address role needs no decoder, no parser, and no operating system: `*(base + coord)` is the entire lookup, from a kernel bootloader to an MMU-less microcontroller. Text input still requires one conversion from the carrier encoding to the code point.
+Because every valid Tagma value is a fixed 16-bit code point, the value set is a finite ordered set of 11,172 positions indexed by the offset $d$. Text conversion from a carrier encoding to the code point is the only mapping needed to enter the coordinate space. The invalid states form the complement of the coordinate space and are rejected by the membership test.
 
 ## The Identity Problem
 
-Every system that stores data by content rather than by location must generate identifiers. Current approaches and their hardware cost:
+An identifier system fixes two questions: which value names an entity, and where that value resides. Existing approaches answer them differently.
 
-| Method | Identifier size | Generation cost | Collision | Lookup structure | Tagma result |
-|--------|----------------|-----------------|-----------|------------------|-----------------|
-| Pointer | 32-64 bits | zero | none | direct (location-based) | n/a |
-| Hash (SHA-256) | 256 bits | ~10K gates, 64-75 cycles | probabilistic | hash table + resolution | 17-21x fewer gates for assignment; no cryptographic property |
-| UUID [@rfc4122] | 128 bits | entropy-dependent | probabilistic | hash table | deterministic, no entropy needed |
-| CAM | per-bit comparison | 9-16 transistors/bit | none | associative [@paget-cam-survey] | ~2.5x less area for sparse sets |
-| **Tagma** | **16 bits** | **1 cycle (combinational)** | **none (formulaic)** | **direct (coordinate = address)** | baseline |
+| Method | Identifier size | Source of identity | Collision | Position |
+|--------|-----------------|--------------------|-----------|----------|
+| Location pointer | 32 to 64 bits | location | none | the pointer itself |
+| Cryptographic hash | 256 bits | content | probabilistic | auxiliary index |
+| UUID [@rfc4122] | 128 bits | entropy | probabilistic | auxiliary index |
+| Associative memory [@paget-cam-survey] | per stored word | comparison | none | associative match |
+| Tagma | 16 bits | composition of axes | none | the coordinate itself |
 
-A single Coord covers 11,172 identifiers, which is sufficient for sensor arrays, embedded device registries, and moderate-scale lookups [@cam-cell-design]. N-Coord composition (below) extends this to UUID-scale and SHA-256-scale spaces without changing the decoder or the arithmetic.
+A digest function maps an arbitrary key to a bounded value, and a separate structure relates that value to a location. An entropy-derived identifier [@rfc4122] depends on a random source. An associative memory compares stored words in parallel [@paget-cam-survey]. A coordinate is fixed by its three axes, and the bijection of the composition map makes the assignment unique with no entropy and no resolution step. A single coordinate addresses 11,172 identifiers, a range sufficient for small registries and sensor arrays [@cam-cell-design]; composing coordinates extends the space without changing the atomic rule.
 
-The practical implication for everyday identifiers is about size and validation, not speed. UUID generation requires entropy collection, version and variant insertion, and formatting, at approximately 100 ns or more, and its 128-bit output occupies 36 characters in hex or 22 in Base64. A 6-Coord Tagma identity (18 axes, $1.9 \times 10^{24}$ space) costs approximately 150 ns to generate and write, and a 10-Coord identity exceeding UUID space costs approximately 260 ns; both use only multiplication and addition, and neither needs entropy or padding. A SHA-256 digest written as 64 hex characters is matched in size by 20 Tagma Coords ($11{,}172^{20} \approx 2^{269}$) at approximately 480 ns, extrapolated linearly from the 456 ns measured at 19 Coords ($2^{255.5}$) on an x86 CI runner. Generation is therefore in the same order as UUID and slower than hashing; what the encoding buys is a shorter text with no special characters and a checkable structure. A software reference implementation confirming these measurements is described in Appendix [*-@sec-appendix-rust*].
+The difference is one of size and validity. A Tagma identifier has a fixed 16-bit width, a fixed text form, and a membership test. At depth 10 the coordinate space holds $3.03 \times 10^{40}$ values, which exceeds the UUID space of $3.4 \times 10^{38}$; at depth 20 it holds $9.18 \times 10^{80}$ values, which exceeds the 256-bit space of $2^{256} \approx 1.16 \times 10^{77}$.
 
-### N-Coord Composition: From 16 Bits to SHA-256 Scale
+## N-Coordinate Composition
 
-A single Tagma Coord provides 11,172 unique identifiers over 16 bits. For larger address spaces, Coords compose linearly:
+Let $N \geq 1$ and let $R = 11{,}172$. The depth-$N$ coordinate space is the Cartesian product
 
-$$S(N) = 11,172^N \approx 10^{4.05N}$$
+$$\mathcal P_N = \mathcal V^N, \qquad \mathcal V = \{0,\ldots,11{,}171\},$$
 
-**Linearization.** An N-Coord coordinate (c_1, ..., c_N) maps to a single linear index via row-major order:
+with cardinality
 
-$$\text{index}(c_1, \ldots, c_N) = \sum_{k=1}^{N} c_k \times 11,172^{\,N-k}$$
+$$S(N) = R^N \approx 10^{4.05N}.$$
 
-This requires exactly $(N-1)$ multiply-add pairs, a fixed sequence of $2(N-1)$ arithmetic operations independent of the addressable space. The index arithmetic is O(N) and is paid per query; the read that follows is one array access in the dense layouts and one dereference per depth in the tree. The abstract's O(N) is this arithmetic, and the O(1) claim holds only for the dense layouts.
+A single coordinate addresses 11,172 values; composing coordinates raises the cardinality to $R^N$ while keeping the atomic rule unchanged.
 
-| Coords | Axes | Identifier space | Equivalent to |
-|-----------|------|-----------------|---------------|
+| Coordinates | Axes | Identifier space | Equivalent scale |
+|------------:|-----:|-----------------:|------------------|
 | 1 | 3 | $1.12 \times 10^4$ | Sensor tags |
 | 2 | 6 | $1.25 \times 10^8$ | Database records |
 | 3 | 9 | $1.39 \times 10^{12}$ | Distributed nodes |
-| 6 | 18 | $1.94 \times 10^{24}$ | Below UUID ($3.4 \times 10^{38}$) |
+| 6 | 18 | $1.94 \times 10^{24}$ | Below UUID |
 | 8 | 24 | $2.43 \times 10^{32}$ | Below UUID |
 | 9 | 27 | $2.71 \times 10^{36}$ | Below UUID, by two orders |
 | 10 | 30 | $3.03 \times 10^{40}$ | Exceeds UUID ($3.4 \times 10^{38}$) |
-| 19 | 57 | $8.21 \times 10^{76}$ | Just below SHA-256 ($2^{256}$) |
-| 20 | 60 | $9.18 \times 10^{80}$ | Exceeds SHA-256 ($2^{269}$), the depth that matches its address space |
+| 19 | 57 | $8.21 \times 10^{76}$ | Just below $2^{256}$ |
+| 20 | 60 | $9.18 \times 10^{80}$ | Exceeds $2^{256}$ ($\approx 2^{268.9}$) |
 
-Each Coord retains independent hardware-verifiable validity ($19 \times 21 \times 28 = 11,172$ valid triplets per Coord). The N-tuple identity space is the Cartesian product of $N$ independent 3D spaces, yielding a $3N$-dimensional structural coordinate system. We call this N-Coord sequence a CoordPath, distinct from the atomic Coord.
+Linearization maps a coordinate path to a single integer in row-major order:
 
-This is not merely a larger address space, but a coordinate algebra of $3N$ independent axes whose semantics are entirely application-defined: a sensor network may assign axis 0 to device type, axis 1 to geographic zone, and axis 2 to timestamp, while a database system assigns the same axis positions to table, partition, and row. The coordinate arithmetic (composition, decomposition, linearisation, Hamming distance, axis projection) is invariant under semantic reinterpretation because the axes are fungible; the algebra depends only on the invariant structural relations among them, not on what any particular axis represents. This distinguishes Tagma from Euclidean space, where axes are bound to physical dimensions, and from hash space, where all structure is destroyed.
+$$L_N(v_1,\ldots,v_N) = \sum_{k=1}^{N} v_k R^{N-k}.$$
 
-### Identity Text {#sec-identity-text}
+Proposition (Linearization is a bijection). The map $L_N$ is a bijection from $\mathcal V^N$ onto $\{0,\ldots,R^N-1\}$.
 
-A CoordPath is also an identifier, and the reference implementation fixes how it is written. The text is normative: a reader that accepts another spelling would accept an identifier this specification does not define.
+Proof. The expression is the base-$R$ numeral with digits $v_1,\ldots,v_N$. Every integer in $\{0,\ldots,R^N-1\}$ has a unique base-$R$ expansion with at most $N$ digits, and padding with leading zeros yields a unique tuple in $\mathcal V^N$, so $L_N$ is onto. For injectivity, suppose two tuples differ first at position $j$, with $v_j < u_j$. The positive term $(u_j-v_j)R^{N-j} \geq R^{N-j}$ exceeds the largest possible total of the later positions, $\sum_{k=j+1}^N (R-1)R^{N-k} = R^{N-j}-1$; hence the two linear indices differ.
 
-An identity of depth $N$ is $N$ axis windows of exactly three characters each, so the text is $3N$ characters and every character is ASCII. Each window is the axis value $0 \le v < 11{,}172$ written in base 36, most significant digit first, over the alphabet `0123456789abcdefghijklmnopqrstuvwxyz` in ascending code point order. The lowercase form is the only form. The uppercase form is refused, because two spellings of one value would cost both of the properties below.
+The linear index is evaluated by Horner recursion
 
-| Axis value | Window | Axis value | Window |
-|-----------:|:------:|-----------:|:------:|
+$$\ell_1 = v_1, \qquad \ell_k = R\,\ell_{k-1} + v_k \quad (2 \leq k \leq N), \qquad L_N(v_1,\ldots,v_N) = \ell_N,$$
+
+which uses $2(N-1)$ arithmetic operations. The inverse recovers the tuple by repeated division: $v_N = \ell \bmod R$, then $\ell \leftarrow \lfloor \ell/R \rfloor$, and so on, using $N$ division-remainder pairs. Both counts depend on $N$ alone and are independent of the number of stored entries.
+
+An element of $\mathcal P_N$ is a coordinate path of depth $N$. Its $3N$ axes are ordered positions; their meanings are assigned by an application and are independent of the algebra. A sensor application may place device type, zone, and time on different axes, while a storage application may place table, partition, and row on the same positions. Composition, decomposition, and distance are invariant under that reassignment because they use the axis order and the coordinate arithmetic only.
+
+## Path Concatenation, Order, and Distance
+
+Let $\mathcal P$ be the set of all coordinate paths of finite depth, with $\mathcal P_0 = \{\epsilon\}$ containing the empty path. Let $x = (x_1,\ldots,x_m) \in \mathcal P_m$ and $y = (y_1,\ldots,y_n) \in \mathcal P_n$. Concatenation is defined by
+
+$$x \cdot y = (x_1,\ldots,x_m,y_1,\ldots,y_n) \in \mathcal P_{m+n}.$$
+
+Proposition (Monoid law and linearization). Concatenation is associative and $\epsilon$ is its identity; for $m,n \geq 1$ it is not commutative. For all $x \in \mathcal P_m$ and $y \in \mathcal P_n$,
+
+$$L_{m+n}(x \cdot y) = L_m(x)\,R^n + L_n(y).$$
+
+Proof. Associativity and the identity follow from the concatenation of finite sequences. The tuple $(1,2) \cdot (3) = (1,2,3)$ differs from $(3) \cdot (1,2) = (3,1,2)$, so the operation is not commutative. In the defining sum, appending $n$ coordinates shifts the terms of $x$ by $n$ base-$R$ digits and places the terms of $y$ in the lower $n$ positions, which gives the displayed identity.
+
+In particular, the extensions of a fixed prefix $x \in \mathcal P_m$ to depth $m+n$ form a contiguous interval in the linear order:
+
+$$\left\{L_{m+n}(x \cdot z) : z \in \mathcal P_n\right\} = \left\{L_m(x)\,R^n, \ldots, (L_m(x)+1)\,R^n - 1\right\}.$$
+
+A coordinate path $x$ is a prefix of $y$, written $x \preceq y$, when $y = x \cdot z$ for some $z \in \mathcal P$. Prefixing is a partial order: it is reflexive with $z=\epsilon$, antisymmetric because concatenation adds lengths and two prefixes of equal length with equal sequence are equal, and transitive by concatenating the two witnesses. For a fixed depth $N$ and $|x| \leq N$, the cylinder $[x]_N = \{x \cdot z : z \in \mathcal P_{N-|x|}\}$ is the linear interval above. Cylinders at a fixed depth form a laminar family: for two prefixes $x$ and $y$ of a common path, either $x \preceq y$ or $y \preceq x$; otherwise the cylinders are disjoint. Their intersection is therefore either the smaller cylinder or the empty set.
+
+Coordinatewise order on $\mathcal P_N$ is defined by $a \leq b$ if and only if $a_k \leq b_k$ for every $k$. This is the product order and is a partial order. A box is a set
+
+$$B(a,b) = \{x \in \mathcal P_N : a_k \leq x_k \leq b_k \text{ for all } k\}$$
+
+for $a \leq b$, and the empty set otherwise. Boxes are closed under intersection: $B(a,b) \cap B(c,d) = B(\max(a,c), \min(b,d))$, where the extremum is taken coordinatewise, with the empty box when a lower endpoint exceeds an upper endpoint. A box is a sublattice of the product lattice $\mathcal P_N$ under coordinatewise minimum and maximum, and the product lattice is distributive. The image of a box under $L_N$ is a union of intervals bounded by $L_N(a)$ and $L_N(b)$; at depth 1 it is the single interval of the axis range. Union of boxes is not in general a box, so the closure properties are stated for intersection and for the coordinatewise lattice operations.
+
+Distance extends to paths of equal depth: for $x,y \in \mathcal P_N$,
+
+$$\Delta_N(x,y) = (|x_1-y_1|,\ldots,|x_N-y_N|), \qquad d_1^{(N)}(x,y) = \sum_{k=1}^{N} |x_k-y_k|, \qquad d_\infty^{(N)}(x,y) = \max_k |x_k-y_k|.$$
+
+Both scalar distances are metrics on $\mathcal P_N$: they are symmetric, $d(x,y) = d(y,x)$; they vanish exactly when $x=y$; and they satisfy the triangle inequality coordinatewise. They are additive under concatenation of equal-depth blocks: for $x,y \in \mathcal P_m$ and $u,v \in \mathcal P_n$,
+
+$$d_1^{(m+n)}(x \cdot u,\, y \cdot v) = d_1^{(m)}(x,y) + d_1^{(n)}(u,v),$$
+
+and $d_\infty^{(m+n)}(x \cdot u, y \cdot v) = \max\{d_\infty^{(m)}(x,y),\, d_\infty^{(n)}(u,v)\}$. The map $C : I \times M \times F \to \mathcal C$ is a ternary bijection. The associative operation is path concatenation, and distance is a symmetric function of two paths.
+
+## Identity Text {#sec-identity-text}
+
+The canonical text form of a coordinate path is fixed by the following construction. Let
+
+$$\Sigma = \texttt{0123456789abcdefghijklmnopqrstuvwxyz}$$
+
+be the 36-character alphabet ordered by code point. For $v \in \mathcal V$, define $w(v) \in \Sigma^3$ as the fixed-width three-digit base-36 representation of $v$, most significant digit first, with leading zeros:
+
+$$v = 36^2 d_2 + 36 d_1 + d_0 \quad (0 \leq d_j < 36), \qquad w(v) = \Sigma[d_2]\,\Sigma[d_1]\,\Sigma[d_0].$$
+
+Because $\mathcal V \subset \{0,\ldots,36^3-1\}$ and $36^3 = 46{,}656 > 11{,}172$, the map $w$ is defined on every coordinate. For a path of depth $N$,
+
+$$T_N(v_1,\ldots,v_N) = w(v_1)\,w(v_2)\cdots w(v_N),$$
+
+and the text has length exactly $3N$.
+
+Proposition (The text is injective and order-preserving). The map $T_N$ is injective, and for any $a,b \in \mathcal V^N$, $T_N(a) <_{\mathrm{lex}} T_N(b)$ if and only if $L_N(a) < L_N(b)$.
+
+Proof. The fixed-width base-36 representation is injective on $\{0,\ldots,36^3-1\}$ because the base expansion is unique, so $T_N$ is injective on $\mathcal V^N$. In a fixed-length window, the alphabet order equals the digit order, so lexicographic comparison of two windows equals numeric comparison of their values. Windows have equal length, so axis boundaries align across any two paths. If $j$ is the first axis where the paths differ, then every earlier window agrees and the $j$-th window decides both the lexicographic comparison of the texts and the base-$R$ numeric comparison of the linear indices. Fixed-length base-$R$ digit tuples are ordered lexicographically exactly as their numeric values, so the two orders coincide.
+
+A string is accepted as a canonical text of depth $N$ exactly when $|s| = 3N$, every character lies in $\Sigma$, and every three-character window has value below 11,172. The lowercase form is the only accepted form. Uppercase forms are rejected, and the alphabet has a surplus of $46{,}656 - 11{,}172 = 35{,}484$ values per window beyond the coordinate space, all rejected.
+
+Each window encodes one coordinate value. The table gives values of $w$ for representative coordinates.
+
+| Coordinate value | Window | Coordinate value | Window |
+|-----------------:|:------:|-----------------:|:------:|
 | 0 | `000` | 1,296 | `100` |
 | 35 | `00z` | 11,171 | `8mb` |
 | 36 | `010` | | |
 | 1,295 | `0zz` | | |
 
-At the default depth of twenty the text is sixty characters. That is the same number of bytes as the syllable spelling it replaces, because one syllable occupies three bytes of UTF-8.
+At depth 20 the text is 60 bytes, the same length as the 20 precomposed syllables it replaces, since one syllable occupies three bytes in UTF-8. The syllable spelling is excluded for two reasons that belong to the text carrier. A precomposed Hangul syllable has a canonical decomposition into conjoining jamo, so any normalization step rewrites the character and the coordinate identity does not survive it; and a text carrier restricted to ASCII or to a legacy code page cannot represent the syllable. The base-36 alphabet is ASCII, has no normalization form, and avoids both failure modes. The text is a representation of the path: $T_N$ is injective, and its inverse is window parsing followed by the inverse of $w$.
 
-| Property | Why it holds | What it buys |
-|----------|--------------|--------------|
-| Fixed width, three per axis | every window has the same length | a prefix of the text is a prefix of the axes, so a bounding box is a string range and a key listing answers it without parsing |
-| Alphabet in ascending order | digit order equals value order | sorting the text sorts the coordinates |
-| ASCII only | no code point above U+007F | no normalization form and no code page, so a name survives any filesystem, archive, shell, and C string |
-| Three bytes per axis | base 36 needs at most three digits below 11,172 | the text is the same length as the syllable form, so keys, offsets, and stored layouts do not move |
+## Recursive State Space Expansion
 
-The coordinate value is still the structure of the syllable block: 11,172 is $19 \times 21 \times 28$, the composition formula is unchanged, and the hardware decoder still validates a 16-bit value. What changed is the spelling of that value in text. The syllable spelling is refused for two reasons that belong to the medium rather than to the model. A Hangul syllable has a canonical decomposition, so a filesystem or an archive that normalizes text rewrites the identifier into conjoining jamo and the value is lost; and a filesystem with a fixed code page cannot hold the character at all. Base 36 has neither failure mode.
+The composition rule $C(i,m,f)$ accepts three axes whose ranges are fixed at 19, 21, and 28. Nothing in the rule requires those ranges to be atomic. A recursive space replaces any axis range with a coordinate space of its own.
 
-A text is refused unless it is exactly $3N$ bytes, every byte is in the alphabet, and every window is below 11,172. The last rule refuses the surplus of the alphabet: three base-36 digits carry 46,656 values and the coordinate space holds 11,172. On the C surface the text crosses as a sixty-byte array with a terminator.
+Let $\mathbb T_0 = \mathcal V^N$ be the depth-$N$ coordinate space, with $S_0 = |\mathbb T_0| = R^N$. For $k \geq 0$ define
 
-An identity derived from a digest reads the digest as a base-11,172 number, most significant digit first, and keeps the result as coordinates. At depth 20 the space is $11{,}172^{20} \approx 2^{268.9}$, so every 256-bit digest maps to a distinct coordinate path. The text is then written from those coordinates in the notation above.
+$$\mathbb T_{k+1} = \mathbb T_k \times \mathbb T_k \times \mathbb T_k, \qquad S_{k+1} = S_k^3,$$
 
-### Recursive State Space Expansion
+so that $S_k = R^{N \cdot 3^k}$. An element of $\mathbb T_k$ is an ordered triple of elements of $\mathbb T_{k-1}$; expanding recursively yields a flat sequence of $N \cdot 3^k$ atomic coordinates.
 
-The composition formula $C(i,m,f)$ accepts three axes whose ranges are fixed: 19, 21, and 28. Nothing in the formula requires these ranges to be atomic. A SynTagma is the structure that results when these axes are themselves composed of CoordPaths. An $N$-Coord CoordPath can occupy any axis position, replacing the original range with its own $11,172^{\,N}$ values.
+The linear index of $\mathbb T_k$ is defined recursively. For $k=0$ set $\iota_0 = L_N$. For $k \geq 1$ and $t = (a,b,c) \in \mathbb T_k$, where $a,b,c \in \mathbb T_{k-1}$, define
 
-Let $\mathbb{T}_0$ be the set of all valid 19-Coord CoordPaths:
+$$\iota_k(a,b,c) = \iota_{k-1}(a)\,S_{k-1}^2 + \iota_{k-1}(b)\,S_{k-1} + \iota_{k-1}(c).$$
 
-$$S_0 = |\mathbb{T}_0| = 11,172^{19} \approx 8.21 \times 10^{76}$$
+Proposition (Recursive linearization). For every $k \geq 0$, $\iota_k$ is a bijection from $\mathbb T_k$ onto $\{0,\ldots,S_k-1\}$, and it equals the linearization $L_{N \cdot 3^k}$ of the flattened coordinate sequence.
 
-Define $\mathbb{T}_1$ as the Cartesian product of three $\mathbb{T}_0$ coordinates:
+Proof. For $k=0$ this is the linearization proposition. For the step, each of $\iota_{k-1}(a)$, $\iota_{k-1}(b)$, and $\iota_{k-1}(c)$ lies in $\{0,\ldots,S_{k-1}-1\}$ by the induction hypothesis, so $\iota_k(a,b,c)$ is the base-$S_{k-1}$ numeral with three digits and lies in $\{0,\ldots,S_{k-1}^3-1\} = \{0,\ldots,S_k-1\}$. The base-$S_{k-1}$ expansion is unique, so $\iota_k$ is a bijection. A block of $\mathbb T_{k-1}$ contains $N \cdot 3^{k-1}$ atomic coordinates and $S_{k-1} = R^{N \cdot 3^{k-1}}$, so concatenating three blocks shifts the base-$R$ index by $N \cdot 3^{k-1}$ digits; the expression is therefore the flat base-$R$ numeral of the concatenated sequence.
 
-$$\mathbb{T}_1 = \mathbb{T}_0 \times \mathbb{T}_0 \times \mathbb{T}_0$$
+The arithmetic of $\iota_k$ depends on the declared depth and recursion level and not on the number of stored entries. Each level uses the previous level's cardinality and a constant number of arithmetic operations, and the flattened evaluation uses the same Horner form as $L_{N \cdot 3^k}$.
 
-$$S_1 = |\mathbb{T}_1| = S_0^{\,3} = (11,172^{19})^3 = 11,172^{57}$$
+For a 19-coordinate base, $S_0 \approx 8.21 \times 10^{76}$, and
 
-A CoordPath of length $3k \cdot N$ Coords can be interpreted as either a flat sequence of $3kN$ atomic coordinates or a $k$-deep nested structure of SynTagma triplets. Both interpretations produce the same linear index through the same arithmetic.
+$$S_1 = (R^{19})^3 = R^{57} \approx 5.54 \times 10^{230}, \qquad S_2 = S_1^3 \approx 1.70 \times 10^{692}.$$
 
-```{python}
-#| label: fig-syntagma-nest
-#| fig-cap: "SynTagma contains three CoordPath triplets as its axes."
-dot("""
-digraph SynTagmaNest {
-    compound=true;
-    fontname="Arial";
-    node [shape=box, fontname="Arial", fontcolor=black, color=black];
-    graph [fontcolor=black, fontname="Arial", bgcolor=white, splines=ortho];
-    edge [color=black];
-    rankdir=TB;
+The estimated number of atoms in the observable universe is approximately $10^{80}$; the ratio is $S_1 / 10^{80} \approx 5.54 \times 10^{150}$. The formula admits unbounded $k$, and every fixed $k$ defines a finite cardinality.
 
-    subgraph cluster_syn {
-        label="SynTagma (k=1)\nthree CoordPath triplets form a 3D coordinate space\nS\u2081 = S\u2080 \u00d7 S\u2080 \u00d7 S\u2080";
-        style=dashed; color=black; pencolor=black; fontcolor=black;
-        fontsize=11;
 
-        subgraph cluster_a {
-            label="Axis 0";
-            style=dashed; color=black; pencolor=black; fontcolor=black;
-            fontsize=9;
-            a0 [label="CoordPath\nS\u2080 = 11,172\u00b9\u2079", fontsize=9, width=1.1, height=0.5];
-            a1 [label="CoordPath\nS\u2080", fontsize=9, width=1.1, height=0.5];
-            a2 [label="CoordPath\nS\u2080", fontsize=9, width=1.1, height=0.5];
-        }
+## Direct Structural Addressing {#sec-paradigm-shift}
 
-        subgraph cluster_b {
-            label="Axis 1";
-            style=dashed; color=black; pencolor=black; fontcolor=black;
-            fontsize=9;
-            b0 [label="CoordPath\nS\u2080", fontsize=9, width=1.1, height=0.5];
-            b1 [label="CoordPath\nS\u2080", fontsize=9, width=1.1, height=0.5];
-            b2 [label="CoordPath\nS\u2080", fontsize=9, width=1.1, height=0.5];
-        }
-
-        subgraph cluster_c {
-            label="Axis 2";
-            style=dashed; color=black; pencolor=black; fontcolor=black;
-            fontsize=9;
-            c0 [label="CoordPath\nS\u2080", fontsize=9, width=1.1, height=0.5];
-            c1 [label="CoordPath\nS\u2080", fontsize=9, width=1.1, height=0.5];
-            c2 [label="CoordPath\nS\u2080", fontsize=9, width=1.1, height=0.5];
-        }
-    }
-}
-""")
-```
-
-Access follows from the recursive linearisation formula:
-
-$$\text{index}(a,b,c) = a \cdot S_{k-1}^2 + b \cdot S_{k-1} + c$$
-
-Each of $a,b,c$ is itself linearised recursively until atomic Coords are reached. The number of integer operations per lookup is proportional to the total Coord count, independent of the number of stored entries.
-
-#### Sparse Allocation
-
-The identifier space $S_k$ is not a storage allocation. A CoordSpace (Appendix [*-@sec-appendix-rust*]) allocates a root array of 11,172 pointers (approximately 89 KB on 64-bit systems) and creates child nodes only along CoordPaths that are actually written to. Memory consumption is proportional to the number of stored entries, not the size of the address space.
-
-#### Magnitude
-
-For $k=1$ with a 19-Coord base:
-
-$$S_1 \approx 5.54 \times 10^{230}$$
-
-The estimated number of atoms in the observable universe is approximately $10^{80}$. The ratio:
-
-$$\frac{S_1}{10^{80}} \approx 5.54 \times 10^{150}$$
-
-A single recursive step on a 19-Coord base exceeds the atomic count of the observable universe by 150 orders of magnitude, and $k=2$ gives $S_2 = S_1^{\,3} \approx 1.70 \times 10^{692}$. The formula admits unbounded $k$; the practical limit is the silicon and memory budget of an implementation, not the arithmetic. The $10^{80}$ figure is used once, as a familiar order of magnitude, and no further comparison is claimed.
-
-### Hash-less computation: Direct structural addressing {#sec-paradigm-shift}
-
-In conventional computing, identity is established through indirection:
+In a hash-addressed system, identity and position are distinct. A digest function reduces content to an opaque value, and a separate index relates that value to a location.
 
 ```{python}
 #| label: fig-trad-model
-#| fig-cap: "Traditional hash-based identity model."
+#| fig-cap: "Hash-based addressing: content passes through a digest function and an auxiliary index to reach a location."
 dot("""
 digraph TraditionalModel {
     rankdir=LR;
     node [shape=box];
-    data [label="Data"];
-    hash [label="Hash Function"];
-    hval [label="Hash Value
-256-bit opaque"];
-    idx [label="Index
-hash table"];
-    store [label="Storage
-Location"];
-    data -> hash [label="  bit processing"];
-    hash -> hval [label="  64 rounds"];
-    hval -> idx [label="  collision?"];
-    idx -> store [label="  resolve"];
+    data [label="Content"];
+    hash [label="Digest function"];
+    hval [label="Opaque value"];
+    idx [label="Auxiliary index"];
+    store [label="Location"];
+    data -> hash [label=" map"];
+    hash -> hval;
+    hval -> idx [label=" resolve"];
+    idx -> store;
 }
 """)
 ```
 
-Each step adds cost: hash computation, collision handling, dynamic resizing, cache-unfriendly access patterns. Tagma replaces this with direct structural addressing:
+In the coordinate model, composition produces the value that is also the position. A coordinate `c` has linear index $d = c - \text{U+AC00} = 588i + 28m + f$ in the finite coordinate space.
 
 ```{python}
 #| label: fig-tagma-model
-#| fig-cap: "Tagma direct structural addressing."
+#| fig-cap: "Coordinate addressing: the axis triple composes to a value whose offset is its position in the coordinate space."
 dot("""
 digraph TagmaModel {
     rankdir=LR;
     node [shape=box];
-    data [label="Data"];
-    coord [label="Coordinate Assignment
-C(i,m,f) = 0xAC00 + 588i + 28m + f"];
-    store [label="Direct Storage
-memory[coord]"];
-    data -> coord [label="  3-axis decomposition"];
-    coord -> store [label="  1 cycle, combinational"];
+    data [label="Axis values (i, m, f)"];
+    coord [label="Composition
+U+AC00 + 588i + 28m + f"];
+    store [label="Coordinate value"];
+    data -> coord [label=" arithmetic"];
+    coord -> store;
 }
 """)
 ```
 
-This one-cycle path from data to address eliminates the scaling relationship between entry count and retrieval cost, a property that standard complexity analysis cannot capture.
+The coordinate value is a fixed-width code point, and its offset $d$ is its position in the ordered set of 11,172 valid values. Queries over axis values are arithmetic predicates over the decoded triple:
 
-### Structural Consequences
+* An axis-0 range $i_1 \leq i \leq i_2$ corresponds to the contiguous interval $[588i_1,\, 588i_2 + 587]$ in $d$.
+* With axis 0 fixed at $i$, an axis-1 range $m_1 \leq m \leq m_2$ corresponds to the interval $[588i + 28m_1,\, 588i + 28m_2 + 27]$.
+* With axes 0 and 1 fixed, an axis-2 range $f_1 \leq f \leq f_2$ corresponds to the interval $[588i + 28m + f_1,\, 588i + 28m + f_2]$.
+* A product box $I' \times M' \times F'$ is the finite union of such intervals over the fixed preceding axes.
 
-The transition from hash-based indirection to coordinate-based addressing produces several interrelated consequences that define Tagma's operational regime. They are not independent properties of the implementation; they are necessary corollaries of the coordinate identity model.
+Projection, range, and proximity therefore use the fields and the composition arithmetic directly.
 
-**Query reduces to arithmetic.** A coordinate decodes to three independent axis fields. A query that filters by axis value is a range projection over the decoded field, a range comparison rather than an index scan. Proximity search is the field-wise absolute difference between the decoded axes (`Coord::hamming_distance`), computed per axis in parallel. The coordinate arithmetic is the query engine; no hash tables, B-trees, or CAM cells are needed.
+| Property | Key-value map with hashed keys | Coordinate space |
+|----------|-------------------------------|------------------|
+| Input | a key, reduced by a digest function | a coordinate path |
+| Value | a stored value | a stored value and a position in the space |
+| Query surface | exact key match | axis projection, range, proximity, set operations |
+| String dependency | keys require encoding, parsing, and hashing | text is a display form of the coordinate |
+| Index requirement | a separate index for conditional queries | identity and position coincide |
+| Scaling variable | entry count | coordinate depth $d$, fixed by the schema |
 
-**Index structures are eliminated.** In current systems, identity generation and index maintenance are separate concerns: SHA-256 produces an opaque identifier, then a separate hash table or B-tree maps that identifier to a storage location. The coordinate is identity and address simultaneously. A Tagma identifier can be used directly as a memory address, array index, or routing path without an intervening translation layer. The elimination is not an optimization of the index layer; the index layer ceases to exist as a separate structure.
+A key that names several independent components, such as a type, an identifier, and a version, can place those components on separate axes. The resulting path is both the identifier and its position. This correspondence follows from the composition and linearization propositions, and it does not depend on the meaning assigned to any axis.
 
-**The coordinate space is a physical structure, not a software abstraction.** The decoder that maps a 16-bit coordinate to its three axis fields is a combinational circuit operating on a fixed encoding formula. A software library implementing the same formula on a general-purpose CPU is a faithful simulation of that circuit, not a design intent of its own. The space exists at the gate level before any software runs. This reverses the conventional relationship between software and hardware: software does not define the addressing scheme and then implement it in gates; the addressing scheme is already a gate-level structure, and software either uses it (on a Tagma-equipped processor) or simulates it (on a general-purpose CPU).
+## The Complexity of Structure: Coordinate Depth
 
-On a sequential processor the reference implementation computes the same decomposition with arithmetic, which is a faithful simulation of the combinational gate-level decoder. A Tagma-equipped processor reads the decoded fields after the combinational path, in one clock at the supported clock constraint (59.55 ns on the iCE40 UP5K, 10.74 ns in the Sky130 flow), rather than executing a sequence of arithmetic instructions. The software complexity reflects the sequential simulation of the hardware structure; the hardware structure is the shorter path. This is the opposite of hash functions, where software and hardware complexity are proportional: SHA-256 is expensive in both domains.
+Standard complexity analysis classifies an algorithm by how its cost scales with the number of data items $N$. The retrieval arithmetic of a coordinate depends on a different quantity: the coordinate depth $d$, the number of coordinates required to identify an entry under a schema. Depth measures structural dimensionality; it is chosen when the schema is defined.
 
-**Range and set queries do not need a second index.** A hash table answers an exact key and cannot answer "entries satisfying a condition" without scanning. A coordinate space answers axis ranges, projections, proximity, and set operations from the coordinate arithmetic itself, so those queries do not require an auxiliary tree. The distinction is in the query surface: a hash table answers one question, a coordinate space answers a family of them.
+For a space of size $R^d$, the depth satisfies
 
-| Property | Key-value store (HashMap) | Coordinate space (Tagma) |
-|----------|---------------------------|--------------------------|
-| Input | Key (string, hash) | Coordinate (Coord, CoordPath) |
-| Output | Value | Value + position in coordinate space |
-| Query model | Exact key match only | Axis projection, range, proximity, set operations |
-| String dependency | String keys require encoding, parsing, hashing | String is a display layer; the address is structural |
-| Index requirement | Separate index structures for conditional queries | Identity is the coordinate; no separate index exists |
-| Scaling variable | Entry count (collision chains, rehashing) | Coord Depth $d$ (fixed per schema, data-independent) |
+$$d \geq \left\lceil \log_R N_{\mathrm{entries}} \right\rceil,$$
 
-The shift from string-based to coordinate-based addressing eliminates an entire class of costs that conventional systems treat as unavoidable:
+and the arithmetic cost of evaluating the linearization is
 
-::: {tbl-colwidths="[20, 30, 20, 30]"}
+$$\text{arithmetic cost} = O(d),$$
 
-| Vanishing cost | String-based | Tagma (Coord-based) | Effect |
-|----------------|-------------|---------------------|--------|
-| Memory allocation | heap allocation | a stack-allocated `u16` | Zero heap fragmentation; allocator and GC load eliminated |
-| Encoding validation | Every input string must be verified as valid UTF-8 | A `Coord` is a pre-validated 16-bit integer; any valid `u16` in range is structurally valid | Validation circuit and cycles eliminated |
-| Comparison | `str1 == str2` iterates bytes up to the shorter string length | `coord1 == coord2` is a single CPU compare instruction | $O(n) \rightarrow O(1)$; one cycle |
-| Hashing (storage) | A string key must hash its entire byte sequence before the map can be indexed | A `Coord` is itself a complete array index | Hash function call eliminated; zero collision resolution |
-| Serialization / parsing | Keys in JSON, MessagePack, or protocol buffers must be parsed, validated, and copied | A `Coord` is a fixed 2-byte binary value; the serialized form is the in-memory form | Parsing overhead eliminated; zero-copy direct mapping |
+with exactly $2(d-1)$ multiply-add operations for $L_d$ and $d$ division-remainder pairs for its inverse. Adding entries within the $R^d$ capacity of a fixed schema does not change $d$; extending capacity requires a larger $d$.
 
-:::
+| Metric | Hash table | Coordinate space |
+|--------|-----------|------------------|
+| Scaling variable | entry count $N$ | coordinate depth $d$ (fixed per schema) |
+| Growth with data | load factor and collisions | none for fixed $d$ |
+| Worst case | $O(N)$ (collision chain) | $O(d)$ |
+| Operation | mix bits into a bucket | decompose or compose structural axes |
+| Lookup | digest, resolve, dereference | coordinate arithmetic and direct position |
+| Output | opaque 256-bit value | structured 16-bit value per coordinate |
 
-These remove the string path rather than optimizing it. A system that never uses strings as addresses never pays string costs. The comparison with a hash table is therefore about the query surface: a hash table answers an exact key, and a coordinate answers ranges, projections, and set membership from the same value.
+A digest function produces an address by destroying the internal structure of the key; the lookup is then indirect. A coordinate retains its structure as its position. The operation count of $L_d$ and its inverse is fixed by $d$ and by the schema and is independent of the number of stored entries.
 
-An application that stores "user:123:item:456" must parse, hash, and index that string before it can retrieve anything. A CoordPath is assigned directly: one Coord for user type, one for user ID, one for item, and the path is both identifier and address. The string remains a label generated from the path for display. This separation removes hashing from the critical path.
-
-An unordered map keeps only key to value. Two keys that differ in one bit land in unrelated buckets, so proximity and axis structure are lost, and a range or a projection needs a second index built over the same data. A coordinate keeps its position: the axes are the address, so range, projection, proximity, and set membership are computed from the coordinate arithmetic and need no second structure. That is the difference the measurements above reflect.
-
-### The Complexity of Structure: Coord Depth
-
-Standard complexity analysis classifies algorithms by how their cost scales with input size $N$, the number of data items. Tagma's retrieval cost does not scale with data volume at all. It scales with **Coord Depth** $d$, the number of Coords required to uniquely identify an entity under a given scheme. These are fundamentally different kinds of quantities: one measures data inventory, the other measures structural dimensionality.
-
-$d$ is a system constant determined at schema design time. A sensor identifier requires $d=1$ (single Coord, 11,172 identifiers). UUID-scale identity uses $d=10$. SHA-256-scale identity uses $d=20$; the 19-Coord type ($2^{255.5}$) sits just below it. Adding entries within the $11,172^d$ capacity of a fixed schema does not increase $d$; extending capacity requires increasing $d$.
-
-$$\text{Retrieval cost} = O(d), \quad d \ge \left\lceil \log_{11{,}172} N_{\text{entries}} \right\rceil$$
-
-| Metric | Hash table | Tagma |
-|--------|-----------|-------|
-| Scaling variable | Entry count $N$ | Coord Depth $d$ (fixed per scheme) |
-| Growth with data | Increases | None |
-| Worst case | $O(N)$ (collision chain) | $O(d)$ (same as average) |
-| Operation | Chop and mix bits | Decompose along structural axes |
-| Lookup | Hash + resolve + dereference | Direct array access |
-| Output | Opaque 256-bit value | Self-describing 16-bit value |
-
-A hash function receives a key and produces an address by destroying the key's internal structure. The lookup is indirect: hash, resolve collision, dereference. Coord inverts this. The Coord sequence carries its own address, because the data is already the address. This inversion makes Coord Depth a distinct scaling regime, expressible neither as $O(1)$ (which implies independence from any parameter) nor as $O(N)$ (which implies dependence on data volume). Coord Depth $O(d)$ parameterizes retrieval by the identifier's inherent dimensionality, a quantity bounded by the application schema, not by the data set.
-
-**The engineering frontier.** The mathematical bound holds for any fixed $d$: $2(d-1)$ arithmetic operations per lookup. On a general-purpose CPU, however, each operation incurs mechanical overhead: instruction dispatch, register pressure, pipeline latency, and cache hierarchy effects. At $d=1$ these are negligible (one array access). At $d=19$ the 18 multiply-add pairs accumulate approximately 456 ns on a hosted x86_64 runner, far from the O(1) ideal of a single cycle. This gap follows from running a structurally parallel operation on a sequential von Neumann machine rather than from a flaw in the theory. A dedicated combinational decoder will execute all $d$ Coord decodes concurrently at gate level, collapsing the gap entirely.
-
-The elimination of separate index structures is a direct consequence of coordinate identity:
-
-::: {tbl-colwidths="[20, 40, 40]"}
-
-| Layer | Current (SHA-256) | Tagma |
-|------|-------------------|-------|
-| Identity | $H = \text{SHA256}(\text{data})$ (256-bit opaque) | $\text{Tagma}(i,m,f) = \text{U+AC00} + 588i + 28m + f$ (16-bit transparent) |
-| Index | separate structures: HashMap, OrderedIndex | none: identity = coordinate |
-| Query | $\text{Vec}[o] \cap \text{Vec}[c] \cap \text{Vec}[t]$: $O(K \times N)$ intersection | $\text{coord}.\text{decompose}()$: $O(1)$ direct field extraction |
-
-:::
-
-This property, verified in the reference implementation, is the software-level manifestation of the same principle the hardware decoder implements: the coordinate IS the identity, and the identity IS the coordinate. No indirection, no intersection, no hash tables.
-
-## Hardware Reference Implementation {#sec-hardware}
-
-This part states the hardware reference implementation of the primitive on its own terms, so that it can be read without the software benchmark sections above. The same formula the reference evaluates in arithmetic is evaluated here in gates, and every claim in this part is reproduced by the hardware realization and its verification record.
-
-### The primitive in gates
-
-The primitive is three combinational functions over the same 16-bit value, each verified independently:
-
-| Operation | Input | Output |
-|-----------|-------|--------|
-| decode | 16-bit code point | three axes, `valid` |
-| compose | three 5-bit axes | coordinate index, `valid` |
-| distance | two 16-bit code points | three 5-bit distances |
-
-Axis 0, Axis 1, and Axis 2 are the initial, medial, and final axes of the composition formula. Decode and distance take a code point; compose returns the coordinate index, the offset from U+AC00, so the code point is U+AC00 + index. The distance unit instantiates two decoders, one per operand, which is why it is the largest of the three. A fourth realization, the segment store, maps the address path as an 11,172-slot store and is described under Memory hierarchy penetration below.
-
-### The decoder {#sec-decoder}
-
-The decoder extracts three 5-bit fields from a 16-bit input in three combinational stages:
-
-```{python}
-#| label: fig-decoder
-#| fig-cap: "Three-stage decoder flow: range check, field extraction, validation."
-dot("""
-digraph DecoderFlow {
-    rankdir=LR;
-    node [shape=box];
-    input [label="16-bit input"];
-    range [label="Range\nU+AC00..U+D7A3"];
-    extract [label="Field extraction\noffset / 588 / 28"];
-    validate [label="Validation\nAxis0<19 Axis1<21 Axis2<28"];
-    output [label="valid + 3 fields"];
-    invalid [label="invalid flag"];
-    input -> range;
-    range -> extract [label="in range"];
-    range -> invalid [label="out of range"];
-    extract -> validate;
-    validate -> output [label="pass"];
-    validate -> invalid [label="fail"];
-}
-""")
-```
-
-**Stage 1: Range check.** Two comparators verify the input is within [U+AC00, U+D7A3]. An out-of-range value produces an immediate invalid flag.
-
-**Stage 2: Field extraction.** For in-range values:
-
-| Step | Operation | Output | Range |
-|------|-----------|--------|-------|
-| 1 | `input - 0xAC00` | offset | 0-11,171 |
-| 2 | `offset \div 588` | Axis 0 | 0-18 |
-| 3 | `offset \bmod 588` | remainder | 0-587 |
-| 4 | `remainder \div 28` | Axis 1 | 0-20 |
-| 5 | `remainder \bmod 28` | Axis 2 | 0-27 |
-
-**Stage 3: Validation.** Three comparators check: Axis 0 < 19, Axis 1 < 21, Axis 2 < 28. Any failure sets the invalid flag. Tagma coordinates support proximity-based search without dedicated search hardware. Given two coordinates, the field-wise absolute difference is computed by three parallel subtract-and-compare paths after each operand is decoded. This enables associative lookup without hash tables, B-trees, or CAM cells.
-
-The division structure determines the cost. Two implementations of the same arithmetic were synthesized in three flows and placed and routed on the iCE40 UP5K:
-
-| Metric | shift-subtract (naive) | multiply-shift (current) |
-|--------|------------------------|--------------------------|
-| Generic cells (ev schema) | 206 | 478 |
-| Gate-level estimate (2-input) | 232 | 588 |
-| iCE40 LUT4 + SB_CARRY | 95 + 66 | 201 + 41 |
-| Logic levels | 72 | 33 |
-| Critical path (UP5K PnR) | 115.90 ns | 59.55 ns |
-| Fmax | 8.63 MHz | 16.79 MHz |
-| Meets 12 MHz board clock | no | yes |
-
-:::{ layout-ncol=2 }
-
-{{< include ../_include/bench/fig-hw-gates.qmd >}}
-
-{{< include ../_include/bench/fig-hw-fmax.qmd >}}
-
-:::
-
-The earlier ~300 gate claim holds for the naive shift-subtract decoder (206 to 232 cells), but timing closure on a 12 MHz board requires the multiply-shift structure at about 2.5x the gate count. Both structures are functionally identical over all 2^16 inputs, which the verification proves. The decoder is verified exhaustively over all 11,172 valid characters in three simulation channels (formula, reference, gate netlist), plus formal equivalence over all 2^16 inputs. The full compliance criteria for Tagma-compatible implementations are defined in Section [*-@sec-compliance*].
-
-### Coprocessor attachment
-
-Tagma can be attached to any processor pipeline through a standard coprocessor interface for custom instructions that does not require modifying the core pipeline. An example implementation uses the RISC-V XIF interface [@openhw-xif; @cva6-xif]. The reference implementation serves as the functional golden model: every hardware instruction must produce results bit-exact with the corresponding reference function.
-
-```{python}
-#| label: fig-stack
-#| fig-cap: "Tagma position in the system stack."
-dot("""
-digraph TagmaStack {
-    rankdir=LR;
-    node [shape=box];
-    app [label="Application logic"];
-    pipeline [label="Processor pipeline\n(unmodified)"];
-    interface [label="Coprocessor interface\n(e.g., XIF)", shape=box];
-    tagma [label="Tagma decoder\none clock at board clock"];
-    mem [label="Standard memory hierarchy\n(unmodified)"];
-    app -> pipeline;
-    pipeline -> interface [style=dashed];
-    interface -> tagma;
-    tagma -> mem;
-}
-""")
-```
-
-Three custom instructions implement the core coordinate operations: check decodes a 16-bit input into its axes with a validity flag, compose builds a coordinate from three axis fields and reports invalidity, and dist computes the field-wise absolute difference between two coordinates. Each is combinational in one cycle, and each is bit-exact with the corresponding reference function over its input space. The hardware realization verifies all three functions in the same channels as the decoder.
-
-### Verification
-
-The coordinate space is exhaustively enumerable: 65,536 values, of which 11,172 are valid. A verification harness generates all 65,536 inputs, applies the decoder specification, and records the results. The bijection is verified by enumeration: no collisions, no unassigned values within the block.
-
-The hardware realization closes the loop against the reference at two levels. The design channels are formula simulation, reference anchors, gate-level netlist simulation, and formal equivalence of the RTL against the synthesized netlist over all 2^16 inputs; all three simulation channels pass all 11,172 valid characters. The device channels are a placed-netlist comparison on the LP384 and a bitstream comparison on the UP5K, each over all 65,536 code points. The exhaustive enumeration surfaced the boundary correction: the last valid character is U+D7A3, not U+D7AF. The verification gate reproduces these checks from the sources recorded with this document's version.
-
-The three units cover their own input spaces in the same channels:
-
-| Unit | Simulation | Formal equivalence |
-|------|------------|--------------------|
-| decoder | all 11,172 valid characters | all 2^16 inputs |
-| compose | all 32^3 axis combinations | all 2^15 axis combinations |
-| distance | 11,172 code points against two references and a varying-operand sweep | all 2^32 input pairs |
-| segment store | 11,172 slots, reserved addresses, read-during-write (behavioral model) | not applicable |
-
-:::{ layout-ncol=1 }
-
-{{< include ../_include/bench/fig-hw-verify.qmd >}}
-
-:::
-
-### Architectural Mapping
-
-A coordinate in this space is a 16-bit value whose identity is its structure. The composition rules of Axis 0, Axis 1, and Axis 2 correspond to the Scheme that defines which coordinates are valid. Validity predicates (range checks) implement the Field by defining admissible coordinate ranges. Enumerating coordinates under constraints implements Observation: a hardware-level selection of valid states.
-
-### Memory hierarchy penetration {#sec-memory-hierarchy}
-
-The comparison is measured:
-
-:::{ layout-ncol=2 }
-
-{{< include ../_include/bench/fig-hw-decode.qmd >}}
-
-:::{#hw-decode-col}
-
-The coordinate space maps onto physical memory as a flat array: 11,172 slots of 16 bits each, addressed by the 14-bit offset from the decoder. The store is configured as a single-port SRAM macro for SkyWater 130nm (16-bit words, 11,172 words, one read-write port): about 22 KB of raw storage, or 44 to 89 KB with values depending on the value width. Its behavior is verified today as a behavioral model over all 11,172 slots, the 5,212 reserved addresses, and the read-during-write case; the macro generation is pending the OpenRAM PDK install. 11,172 is not a power of two; the fallback is 16,384 words (2^14) with 5,212 reserved entries, since the 14-bit address space covers the valid range either way.
-
-:::
-:::
-
-| Path | Latency | Note |
-|------|---------|------|
-| dense coordinate lookup (software) | 0.38 ns | whole space in L1 cache |
-| arithmetic decode (software) | 1.44 ns | reference decode |
-| HW decoder (UP5K PnR) | 59.55 ns | worst-case critical path at 16.79 MHz |
-
-The software numbers come from the hardware-comparison baseline; the main benchmark set measures 0.39 ns for the dense coordinate lookup [*-@sec-appendix-benches*].
-
-For the N=1 dense case, hardware is not a speedup. The entire working set fits in L1 cache, and the software already runs at memory speed. A sweep goes the same way: the software loop decodes all 11,172 code points in 1.92 us where the pipeline needs 80 us at 140 MHz. Latency and throughput both belong to the software, so this realization is an anchor rather than a competitor. What it establishes is that the primitive runs, and what it makes visible is where a system's cost would sit. The decode is 388 cells and about 3 pJ per coordinate in Sky130, which is a device figure with no measured software counterpart in this work. The store for the same space is thirty-two to one hundred and twenty-seven times the decoder's area. The arithmetic is close to free and the memory is the design, so the forward question is the shape of the memory traffic rather than the speed of the decode.
-
-The Sky130 standard cell flow places and routes the registered demo top: it occupies 4430 $\mu$m$^2$ at 33.7% utilization, closes at the 12 MHz board-equivalent clock (83.33 ns) with a 10.74 ns critical path, +72.77 ns slack, and 0.00 total negative slack. Power is 36.1 uW at the workload's activity, about 3 pJ is the energy of one coordinate, and 57.8 uW at the tool's default; the figure is provisional because two runs of the same flow differ by fifteen times on the same basis (Section [*-@sec-appendix-hw-record*]).
-
-The coprocessor path (above) attaches Tagma to a linear memory system: the coordinate is decoded and the result is used as an address in conventional memory. Two extensions remain future directions:
-
-#### Memory controller mapping
-
-The Tagma coordinate space can be mapped to a physical address region configured to bypass virtual-to-physical translation through memory protection or non-standard memory region attributes. The controller then receives each coordinate directly as a physical address and maps `Axis0-Axis1-Axis2` to `row-column` within the existing memory array. General-purpose platforms support custom address mapping logic at the memory controller or system level.
-
-#### Three-dimensional decode
-
-The bitcell array can be organized as a 19 x 21 x 28 grid (11,172 cells) rather than a linear array. Alternatively, a memory controller can map the 11,172 valid coordinates to a dense linear array through a simple packed-index transformation. After the decode, the three axis fields each have their own decoder:
-
-```{python}
-#| label: fig-three-decode
-#| fig-cap: "Three parallel decode paths from the 16-bit coordinate fields to the bitcell array wordlines."
-dot("""
-digraph ThreeDecode {
-    rankdir=LR;
-    node [shape=box];
-
-    input [label="decoded axis fields\\nAxis0(5) Axis1(5) Axis2(5)"];
-
-    init_dec [label="Axis 0 decoder\\n5-to-19"];
-    med_dec [label="Axis 1 decoder\\n5-to-21"];
-    fin_dec [label="Axis 2 decoder\\n5-to-28"];
-
-    init_wl [label="Primary wordline\\n19 lines"];
-    med_wl [label="Secondary wordline\\n21 lines"];
-    fin_sel [label="Column select\\n28 lines"];
-
-    bitcell [label="Bitcell array\\n19 x 21 x 28"];
-
-    input -> init_dec [label="  Axis0[4:0]"];
-    input -> med_dec [label="  Axis1[4:0]"];
-    input -> fin_dec [label="  Axis2[4:0]"];
-
-    init_dec -> init_wl;
-    med_dec -> med_wl;
-    fin_dec -> fin_sel;
-
-    init_wl -> bitcell;
-    med_wl -> bitcell;
-    fin_sel -> bitcell;
-}
-""")
-```
-
-| Parameter | Linear (SRAM) | Tagma 3D (SRAM) |
-|-----------|---------------|------------------|
-| Decoder type | 1 decoder (N-to-2^N) | 3 decoders (5-to-19, 5-to-21, 5-to-28) |
-| Worst-case decoder delay | O(2^N) | O(32) max |
-| Address mapping | row + column | Axis 0 + Axis 1 + Axis 2 |
-| Address translation | required | none |
-| Structural validity | external (ECC) | built-in |
-
-The bitcell array remains standard 6T SRAM. The change is in the peripheral circuitry: three independent decoders replace the single row-column decoder pair, and the sense amplifier layout must accommodate three-axis access. This increases peripheral complexity but leaves the bitcell array unchanged [@openram].
-
-In a 28 nm CMOS process, a 6T SRAM high-density bitcell occupies approximately 0.127 $\mu$m$^2$. The 11,172-cell core array therefore covers approximately 1,419 $\mu$m$^2$ (0.0014 mm$^2$). With peripheral circuitry (three decoders, sense amplifiers, and wordline drivers) the total area approximately doubles to 0.003--0.004 mm$^2$, roughly 30x smaller than a single 32-bit multiplier in the same process.
-
-### Synthesis and timing
-
-The three units are synthesized with Yosys; the decoder is also placed and routed on the iCE40 UP5K and mapped to a Sky130 standard cell library. Every figure names its library or node, and figures from different flows are not comparable.
-
-| Decoder metric | Value | Flow |
-|----------------|-------|------|
-| generic cells | 478 | generic synthesis |
-| 2-input gate estimate | 588 | 2-input gate library |
-| iCE40 LUT4 + SB_CARRY | 201 + 41 | iCE40 synthesis |
-| iCE40 placement | 255 ICESTORM_LC of 5280 (4%) | place and route at 12 MHz |
-| iCE40 LP384 placement | 255 ICESTORM_LC of 384 (66%) | place and route at 12 MHz |
-| critical path | 59.55 ns | timing analysis |
-| Fmax | 16.79 MHz | timing analysis |
-| Sky130 area | 388 cells, 2826 um^2 | Sky130 flow |
-
-The compose and distance units are measured in the 2-input gate library only: 258 and 1329 cells. The distance figure carries two decoders, because a pair needs both operands decoded; the comparators and subtractors around them are the remaining about 153 cells.
-
-Place and route numbers are tool-version dependent: one toolchain measured 62.35 ns / 16.04 MHz on the demo, while another measured 59.55 ns / 16.79 MHz.
-
-The Sky130 flow runs past synthesis: the demo top is placed and routed at the 12 MHz constraint, and the figures are drawn from the final layout.
-
-:::{ layout-ncol=2 }
-
-![The die from above.](../_include/figures/gds-die.svg){#fig-gds-die}
-
-![The same die without the power straps.](../_include/figures/gds-routing.svg){#fig-gds-routing}
-
-:::  
-
-### Hardware compliance
-
-A hardware implementation is Tagma-compatible iff, in addition to the conditions in Section [*-@sec-compliance*], it satisfies:
-
-1. **Decode bit-exactness.** Decode is a combinational function bit-exact with `Coord::to_axes` over all 2^16 inputs, reporting validity for the 11,172 valid values.
-2. **Compose bit-exactness.** Compose is bit-exact with `Coord::from_axes`: it returns the coordinate index for an in-range axis triple and reports invalidity otherwise.
-3. **Distance bit-exactness.** Distance is bit-exact with `Coord::hamming_distance` for valid operand pairs.
-4. **Netlist equivalence.** The RTL and the synthesized netlist are formally equivalent over the full input space of each operation.
-
-The hardware contract mirrors the software contract: the two agree on every input, and the verification pipeline enforces it rather than assuming it.
-
-The axis order and the strides are declared once in each implementation and derived everywhere else within it. Across substrates the declaration cannot be shared as a compiled constant, so agreement is enforced at the boundary: the anchor set is what each substrate is held to, and the conformance conditions above are the check. A convention repeated at each site drifts at one of them, and a check that fails in public is worth more than an assumption that cannot fail.
-
-### Status and reproduction
-
-Realized and verified: the decode, compose, and distance units in RTL, each exhaustively simulated against the reference, simulated at gate level, and formally equivalent to its synthesized netlist; the segment store as a behavioral model over all 11,172 slots, the reserved addresses, and the read-during-write case; the record layer whose addresses are coordinates, carried to a minimum-class device, with no operating system under the engine (Section @sec-minimum-device); and the volume verification top, which takes one value per valid offset and closes a verdict on the die, published as a recorded run.
-
-Pending: the OpenRAM macro for the segment store, which needs a PDK install, and the external switch and LED wiring that turns the FPGA demo into a decoder demonstration. The bitstreams program and boot on both boards, and the decoder is verified on the ECP5 against the reference anchors (Section @sec-device-verification).
-
-Reproduction: the hardware verification gate runs the whole check (simulation, synthesis, and equivalence) from the sources recorded with this document's version.
-
-### Verification on a device {#sec-device-verification}
-
-A reference implementation that has never run on a part is a claim about a netlist. Two FPGA targets close that gap, and neither is there to beat a processor.
-
-The iCE40 UP5K is a second part and carries the demo top at 255 logic cells of 5,280, closing the 12 MHz board clock at 16.79 MHz, and the placed-and-routed bitstream is recovered and compared against the RTL over all 65,536 code points, so the bitstream and the source agree rather than merely deriving from it. The ECP5 carries the same RTL and adds a pipelined decoder at one code point per clock; the bench for both parts is in Appendix [*-@sec-appendix-hw-record*]. The same demo fits the smallest iCE40, the LP384, at 255 of 384 logic cells (66%) and closes the 12 MHz constraint at 31.10 MHz. Its bitstream recovery does not simulate yet, so the bitstream comparison remains on the UP5K; its placed netlist is compared against the RTL over all 65,536 code points, which is equivalence at the placement level, one step before packing.
-
-The device also checks the reference rather than only itself. A build sweeps the valid range, accumulates a checksum of the three axes over one sweep, and compares it on the die against a constant derived from the reference anchors. The verdict leaves the part on pins that the on-board debugger reads, so the comparison is recorded without a person at the board.
-
-| On the device | Value |
-|---|---|
-| iCE40 UP5K demo | 255 ICESTORM_LC of 5,280, 16.79 MHz |
-| iCE40 LP384 demo | 255 of 384 ICESTORM_LC (66%), 31.10 MHz |
-| iCE40 UP5K bitstream against the RTL | every one of 65,536 code points |
-| iCE40 LP384 placed netlist against the RTL | every one of 65,536 code points |
-| ECP5 demo | 49 TRELLIS_COMB, 16 TRELLIS_FF, 22.28 ns cross-domain path |
-| ECP5 pipeline | 148.77 MHz register to register, four stages, four clocks of latency |
-| Device checksum against the anchors | passes at 40, 100, 120, 125 and 140 MHz |
-| Negative control | a deliberately wrong constant reads as a failure |
-
-The last two rows are what make the others worth reading. An indicator that can only show one value proves nothing, so the same build is also made with a wrong constant and shown to fail. The pins, the checksum, and the store's cost against the device are in Appendix [*-@sec-appendix-hw-record*].
-
-### Minimum-class device run {#sec-minimum-device}
-
-The claim that a coordinate is an address has a floor: a part with no operating system under the reader, no file system, and no room for a directory. This run takes that floor and measures what the address costs above it.
-
-The target is a 32-bit part at 160MHz, with 512KB of SRAM and 8MB of flash. The records sit in a 2MB region of that flash. A record is written under the coordinate it is addressed by, so a later reader reaches it by computing the address rather than by searching a table.
-
-The part on the bench and the reader's working set against the two budgets it must fit are in Appendix [*-@sec-appendix-hw-record*].
-
-| Measured on the part | Value |
-|---|---|
-| Part | 32-bit, 512KB of SRAM, 8MB of flash, 160MHz |
-| Operating system under the reader | none: the reader allocates from a fixed arena and takes its time from a host-advanced tick |
-| Arena the host hands over | 65,552 bytes: the 64KB minimum plus its alignment |
-| First start, preparing the region | 2,384 bytes |
-| Working set at the peak after the first start | 1,648 bytes |
-| Image | 447,968 bytes |
-| Flash region | 2MB, the records and their order on the medium |
-| Address of a record | twenty code points, computed from the record's fields |
-
-The implementation is separate from this specification. The primitive supplies the address; the implementation supplies the log, the placement on the medium, and the recovery, and the run exercises the address on a part where nothing else could hold it.
-
-Scope of this run: reads go through the memory mapping of the region, and a payload is copied into the caller's buffer on delivery. The RTL decoder, the bitstream, and the segment store are other realizations of the primitive, and none of them is on this path.
+For a depth-$d$ path, the axis fields are recovered by applying the atomic decoder to each coordinate, which costs $d$ decodes of the fixed five-step decoding sequence above. A query that filters on a single axis projects that field and compares it; a query that filters on several axes composes the predicates over the corresponding fields.
 
 ## Comparison with Existing Paradigms
 
-**Content-Addressable Memory** provides content-based lookup in one cycle but at 9-16 transistors per bit versus 6 for SRAM [@paget-cam-survey]. At the Tagma maximum of 11,172 entries, Tagma with direct mapping uses standard SRAM cells at approximately 2.5x less transistor count than CAM, at the cost of 54,364 unused states. Tagma is more area-efficient when the stored set is sparse; CAM is more efficient when dense.
+Each addressing paradigm relates identity to position in a different way.
 
-The power difference is larger than the transistor count difference. Every CAM search cycle precharges all matchlines (one per stored word) and conditionally discharges them through the comparison cells, consuming approximately 0.3--1.0 pJ per bit per search. By contrast, an SRAM read of the addressed word dissipates approximately 0.05--0.2 pJ per bit [@paget-cam-survey]. For an 11,172-entry, 16-bit array, a full CAM search activates all 11,172 matchlines and 16 searchlines simultaneously, whereas a Tagma direct SRAM read activates a single wordline and 16 bitlines, yielding an energy difference of approximately four orders of magnitude per operation.
+| Paradigm | Identity | Position | Query surface | Collision |
+|----------|----------|----------|---------------|-----------|
+| Pointer | a location | the pointer value | exact | none, though the target can be invalid |
+| Cryptographic hash | a digest of content | an auxiliary index | exact key | probabilistic |
+| UUID [@rfc4122] | random value | an auxiliary index | exact key | probabilistic |
+| Associative memory [@paget-cam-survey] | a stored word | a parallel match | exact or masked | none |
+| Coordinate | composition of axes | the coordinate value itself | axis projection, range, distance | none |
 
-::: {.cell layout="[[50,50]]"}
+The coordinate model is distinguished by the fixed composition map: identity, position, and the axis structure are the same value, and the three axes remain independent. Content-derived digests keep their cryptographic role.
 
-```{python}
-#| label: fig-venn
-#| fig-cap: "Tagma occupies the structural coordinate space, replacing the hash-based addressing role in all three while leaving cryptographic functions to SHA-256."
-dot("""
-digraph TagmaPosition {
-    rankdir=LR;
-    node [shape=box];
-    sha [label="SHA-256\nCryptographic\nintegrity\nContent addressing\nDigital signatures\n\n(not replaced by Tagma)"];
-    uuid [label="UUID\nDistributed ID\nProbabilistic\nunique\n128-bit random"];
-    hm [label="HashMap\nKey-value\nstorage\nHash bucket\nindexing\nCollision\nresolution"];
-    tagma [label="Tagma\nStructural\ncoordinate\n16-bit fixed\nZero collision\nO(1) direct\nHuman-readable"];
-    overlap [label="Overlap: identity\ngeneration and\naddressing,\nreplaced by\nTagma", fontsize=10];
-    sha -> overlap [style=dashed, arrowhead=none];
-    uuid -> overlap [style=dashed, arrowhead=none];
-    hm -> overlap [style=dashed, arrowhead=none];
-    overlap -> tagma [style=dashed, arrowhead=open];
-}
-""")
-```
-
-Existing addressing paradigms each optimize a different axis: pointers minimize generation cost (zero) but provide no content-addressability; hash functions maximize identifier space at the cost of indirection; CAM cells offer full associativity at a transistor premium. Tagma occupies a fourth category, structural addressing, where identifier, address, and structure converge into a single 16-bit value decodable at the gate level. In the dense layouts a coordinate maps to one array slot in one access; deeper compositions walk one node per Coord. Hash-based systems accept probabilistic uniqueness and variable latency; a coordinate is unique by construction, and its decode is a fixed instruction sequence whose wall-clock cost still depends on the memory hierarchy. Combined with N-Coord composition (yielding up to $8.21 \times 10^{76}$ identifiers at 19 Coords), the bound dissolves for practical purposes while per-Coord determinism is preserved.
-:::
-
-A comprehensive comparison across dimensions not covered by individual paradigms above:
-
-::: {tbl-colwidths="[20, 35, 45]"}
-
-| Attribute | Traditional (Hash-based) | Tagma |
-|-----------|------------------------|-------|
-| Identifier generation | Hash (thousands of cycles) | Coord composition (1-2 cycles); digest-derived identity begins with SHA-256 |
-| Collision resistance | Probabilistic (finite hash space) | Guaranteed (coordinate is unique) |
-| Memory layout | Dynamic hash table (variable size) | Dense arrays for N<=3; lazy tree or virtual mapping for sparse deep paths |
-| Concurrency | Requires synchronization | Lock-free slot reads on dense arrays; sparse tree mutation is outside this claim |
-| Self-validation | Separate checksum/hash | Built-in (16-bit range check) |
-| Output form | Opaque hex or Base64 | Displayable as Unicode text |
-| Structural operations | None (random access only) | Proximity search, slicing, distance |
-| Hardware mapping | Complex (hash function gates) | Simple (decoder + address lines) |
-
-:::
-
-In addition to the differentiators listed above, structural coordinates enable two capabilities unavailable to hash-based addressing:
-
-- **Proximity search**: Coordinates (x+1, y+1, z+1) are neighboring positions, enabling locality queries without index intersection.
-- **Axis slicing**: All coordinates with a fixed medial value are extracted by projecting a single axis.
-
-What Tagma replaces, partially replaces, and does not replace:
-
-| Domain | Hash Role | Tagma Replaces? | Tagma Alternative |
-|--------|----------|-----------------|-------------------|
-| ID generation | hash(data) to produce an identifier derived from content | Partial | Coordinate assignment, deterministic but not derived from content |
-| Hash map key | hash(key) to compute bucket index | Yes | CoordSpace (direct array index) |
-| Content addressing | data hash as storage address | Partial | Coordinate-to-data mapping; requires coordinator |
-| Cache key | file metadata hash as cache key | Partial | Composite Tagma coordinate from content attributes |
-| Integrity verification | data hash to detect tampering | No | Retain SHA-256 or BLAKE3 |
-| Digital signatures | hash-then-sign for non-repudiation | No | Retain Ed25519 or ECDSA |
-| Key derivation | HKDF for key expansion | No | Retain HKDF |
-| Password hashing | bcrypt/Argon2 for work-factor | No | Retain bcrypt or Argon2 |
-
-The rows marked No retain cryptographic functions. The tagma-sec layer (Appendix [*-@sec-appendix-tagma-sec*]) composes them with the coordinate primitives for coordination traffic, providing integrity, authorization, audit, and non-repudiation.
-
-## Application Domains
-
-The deterministic one-clock decode at the supported clock constraint makes Tagma suitable for real-time and safety-critical systems. The three-decoder topology of the future path reduces worst-case decode latency compared to a single linear decoder.
-
-**Radiation-tolerant computing.** The structural validity check embedded in every decode provides inherent error detection. A single-bit upset that maps a valid coordinate outside the valid range produces an immediate invalid flag. Errors that map one valid coordinate to another are not detected by the structural check alone and require ECC supplementation, as noted in Boundaries. The decoder's small measured gate count makes triplication feasible at lower cost than protecting a full hash unit.
-
-An exact enumeration of all 11,172 valid coordinates confirms the detection rate[^seu-enum]. Each valid coordinate has 16 possible single-bit-flip destinations. Averaged across all valid states, 12.14 of those 16 destinations remain within [U+AC00, U+D7A3] (standard deviation 0.62; range 8--13). The resulting average SEU detection rate is 24.1% from the structural check alone, before any ECC supplementation. This detection rate comes at zero additional hardware cost, as a free byproduct of the structural encoding. When combined with ECC, the structural check handles the subset of errors that map valid coordinates outside the valid range, while ECC handles the remaining cases.
-
-**Real-time object identification.** In sensor fusion for autonomous systems, Tagma coordinates serve as deterministic object identifiers that do not require hash computation or lookup tables. Each new object is assigned a coordinate at encoding time; subsequent frames reference the same coordinate without recomputation.
-
-**Proximity search.** The three-axis structure enables field-wise absolute difference computation in parallel across the three decoded axes, supporting nearest-neighbor lookup without CAM cells or hash-based index intersection.
-
-**KV cache addressing.** LLM inference engines reuse work across token sequence prefixes, and a radix tree is the structure that does it today, at one step per token. A prefix in a coordinate space is a CoordPath: a token contributes one coordinate, so a prefix of length $L$ is $L$ coordinates and a walk costs $L$ array accesses with no hash. A token id above 11,172 is written as two coordinates by division and remainder, so the per-token step is arithmetic rather than a lookup. Production caches ($10^4$ to $10^7$ entries) fit in 2 to 4 Coords. What the coordinate form removes is the per-step key comparison and the variable branching, not the tree.
-
-**Graph adjacency and multi-dimensional query.** Graph engines check adjacency via hash lookups or index intersections ($O(\deg(v))$) and query multi-dimensional attributes via composite indexes or join operations. Tagma represents each node as a Coord and each edge type as a CoordSet; adjacency over a node set that fits one CoordSet is a bitwise AND over 175 machine words, which is cheaper than a hash probe for dense sets and more expensive for sparse ones. Multi-dimensional queries (e.g., "nodes with Axis 0=a, Axis 1=b") project directly to axis ranges without index intersection, with cost independent of graph size.
-
-**Secure coordination traffic.** Routing updates, resolver evidence, and audit trails name target paths as CoordPaths. The tagma-sec layer turns the structural path into a security object: authorization over scopes, integrity seals over records and epochs, chained audit evidence, and non-repudiation receipts. Keyed primitives provide the cryptographic guarantees over public coordinate arithmetic. Design and benchmark details are in Appendix [*-@sec-appendix-tagma-sec*].
+| Role | Digest-based system | Coordinate system |
+|------|---------------------|-------------------|
+| Identifier assignment | digest of content | composition of axes |
+| Position | separate index | the coordinate itself |
+| Range or axis query | scan or auxiliary ordered structure | predicate over decoded fields |
+| Proximity | defined only if the digest is structured | axis-wise distance |
+| Integrity and signatures | digest function | outside the coordinate layer |
 
 ## Boundaries
 
-The 11,172-identifier bound per Coord is a consequence of the 19 x 21 x 28 composition formula, not a configurable parameter. It defines the single-Coord direct-address range. Applications requiring larger identifier spaces compose multiple Coords via CoordPath (Section N-Coord Composition). The decoder's structural validity check does not eliminate the need for full error-correcting codes: single-bit errors that map one valid coordinate to another are not detected.
+The coordinate bound of 11,172 values per coordinate follows from $19 \times 21 \times 28$ and defines the single-coordinate space; larger spaces use coordinate paths of depth $N$, with the cardinality and linearization proved above.
 
-Tagma does not replace cryptographic primitives. SHA-256 remains for signatures, Merkle proofs, and preimage resistance. Encryption, authentication, and key derivation are outside its scope. Tagma replaces the use of hashes as structural identifiers and addresses. Coordination traffic obtains these guarantees from the tagma-sec layer (Appendix [*-@sec-appendix-tagma-sec*]), which composes keyed primitives with the coordinate primitives to provide integrity, authorization, audit, and non-repudiation.
+The validity test is membership in $\mathcal C$. It detects a change to a 16-bit value when the changed value leaves $\mathcal C$; a change that maps one valid coordinate to another is not detected by membership alone. The detection rate under single-bit changes can be computed exactly. For $c \in \mathcal C$ and bit position $b \in \{0,\ldots,15\}$, let
 
-For applications requiring content determinism, where the same data must always produce the same identifier, SHA-256 provides content fingerprinting while Tagma provides human-readable encoding of that fingerprint:
+$$n(c) = \left|\{b : c \oplus 2^b \in \mathcal C\}\right|.$$
 
-| Property | SHA-256 hex | SHA-256 with Tagma |
-|----------|------------|--------------------|
-| Output | 64 hex characters | 20 Coords (60 base-36 characters) |
-| Determinism | Yes | Yes (SHA preserved) |
-| Human readable | No | Yes |
-| Self-validating | No | Yes (each Coord checked) |
-| Collision probability (random pair) | 2^-128 | 2^-128 (SHA-256 preserved; 20 Coords) |
+Exhaustive enumeration of the 11,172 valid values[^seu-enum] gives an average of 12.14 preserving destinations out of 16, with standard deviation 0.62 and range 8 to 13. The average detection rate of the structural test alone is therefore
 
-The combination serves use cases such as file identification, content-addressed storage, and commit hashing where determinism is required but hex output is not. An implementation example combining SHA-256 with Tagma encoding is provided in Appendix [*-@sec-appendix-sha-tagma*].
+$$p = 1 - \frac{1}{16\,|\mathcal C|}\sum_{c \in \mathcal C} n(c) \approx 1 - \frac{12.14}{16} \approx 0.241,$$
 
-[^seu-enum]: Computed by exhaustive enumeration: for each of the 11,172 valid Coord values, all 16 single-bit-flip neighbors are tested against the valid range [U+AC00, U+D7A3].
+or 24.1%. Reliable detection of arbitrary bit changes requires an error-correcting code in addition to the structural test; the structural test provides only the membership check.
 
-## Compliance {#sec-compliance}
+[^seu-enum]: Computed by exhaustive enumeration of the 11,172 valid coordinates: for each $c \in \mathcal C$, all 16 values $c \oplus 2^b$ are tested for membership in $\mathcal C$.
 
-An implementation is Tagma-compatible iff it satisfies all of the following
-conditions:
+## Conformance {#sec-compliance}
 
-1. **Composition correctness.** The composition formula $C(i,m,f) = \text{U+AC00} +
-   588i + 28m + f$ must produce the correct Unicode code point for every valid
-   combination of axes ($19 \times 21 \times 28 = 11,172$ triplets).
+An implementation is Tagma-conformant if and only if it satisfies all of the following conditions.
 
-2. **Structural validity.** Every 16-bit value in the range [U+AC00, U+AC00 +
-   11,172) must decode to a valid $(i,m,f)$ triplet. Every value outside this
-   range must be rejected, including the 12 filler positions U+D7A4..U+D7AF
-   within the Unicode block but outside the composition formula. Total: 11,172
-   valid values and 54,364 invalid values in the 16-bit space.
+Composition correctness. For every $(i,m,f) \in I \times M \times F$, the implementation returns the code point $C(i,m,f) = \text{U+AC00} + 588i + 28m + f$. A triple with $i \geq 19$, $m \geq 21$, or $f \geq 28$ is reported as invalid.
 
-3. **Decomposition correctness.** Decomposition must be the functional inverse
-   of composition: $\text{decompose}(\text{compose}(i,m,f)) = (i,m,f)$ for all
-   11,172 valid triplets.
+Structural validity. A 16-bit value is accepted exactly when it lies in $\mathcal C$. Every other value of the 16-bit space is rejected, including the twelve filler positions U+D7A4..U+D7AF inside the Unicode block. The 16-bit space contains 11,172 valid values and 54,364 invalid values.
 
-4. **Linearization uniqueness.** The linearization function must be injective
-   over the N-Coord product space. Distinct N-Coord tuples must produce distinct
-   linear indices.
+Decomposition correctness. Decomposition is the functional inverse of composition: $D(C(i,m,f)) = (i,m,f)$ for every valid triple, and $C(D(c)) = c$ for every valid coordinate.
 
-5. **Bit-exactness.** All implementations must produce identical results for
-   the same input across all languages, platforms, and hardware configurations:
-   composition, decomposition, and linearization.
+Linearization uniqueness. For a declared depth $N$, $L_N$ is injective over $\mathcal V^N$, the inverse recovers every tuple from its index, and distinct paths have distinct indices.
 
-6. **Coord atomicity.** Coord is a single-Coord atomic value. An
-   implementation must not impose application-level semantics on Coord's three
-   axis fields or assume any particular storage strategy for CoordPaths. Coord's
-   only invariant is structural validity.
+Canonical text. A text is accepted exactly when it has length $3N$, uses only the lowercase 36-character alphabet, and each window has value below 11,172. The text map $T_N$ is injective, and the lexicographic order of texts agrees with the numeric order of linear indices.
 
-## Vision
+Bit exactness. For the same input, every conformant implementation produces the same output for composition, decomposition, linearization, distance, and text encoding, across languages, platforms, and representations.
 
-Tagma defines a new type of silicon primitive: a combinational decoder that derives identity from structure within one clock at the documented board clock. At a cost measured in hundreds of gates, content-addressable operation becomes viable where hash-based approaches are too expensive in power, area, or latency. The decoder is verified exhaustively over all 11,172 valid characters in three simulation channels, plus formal equivalence to the synthesized netlist over all 2^16 inputs; the compose and distance units are verified the same way. The structural validity check embedded in every decode provides inherent error detection, relevant for radiation-tolerant computing in space environments. The coordinate space that enables this is this Unicode block, an open international standard and a public good. Tagma's hardware realization is pre-release and its source is not yet published, with the FPGA demo closing the 12 MHz board clock at 16.79 MHz. The decode is two constant multiplies and a shift chain; the store, not the arithmetic, is the design cost. The broader hardware design implications of this shift are discussed in Appendix [*-@sec-appendix-hardware*].
+Axis neutrality. An implementation does not impose application semantics on the three axes of an atomic coordinate and does not assume a particular storage representation for coordinate paths. The only invariant of a coordinate is membership in $\mathcal C$ and its position in the three-axis lattice.
 
-The SynTagma specification [@tagma-syn] complements this document. It defines how the recursive state space expansion described in the previous section is realised across physical topologies: routing, transport framing, device-boundary resolution, and distributed coordination. Where this document defines the invariant, SynTagma defines the protocol.
+These conditions are finite and decidable. The atomic space has 65,536 values, the axis product has $32^3$ triples, and the linearization is checked over the finite set $\mathcal V^N$ for the declared depth.
+
+Model examples. The following rows instantiate the definitions from the formulas.
+
+| Coordinate value $d$ | Axes $(i,m,f)$ | Code point | Window $w(d)$ |
+|---------------------:|:--------------:|:----------:|:-------------:|
+| 0 | (0,0,0) | U+AC00 | `000` |
+| 35 | (0,1,7) | U+AC23 | `00z` |
+| 3,560 | (6,1,4) | U+B9E8 | `2qw` |
+| 11,171 | (18,20,27) | U+D7A3 | `8mb` |
+
+At depth 2 the path $(0, 11{,}171)$ has linear index $L_2(0,11{,}171) = 0 \cdot R + 11{,}171 = 11{,}171$ and canonical text `0008mb`; the box with both endpoints equal to $(0,11{,}171)$ contains only that path.
+
+## What This Specification Does Not Define {#sec-not-defined}
+
+This specification defines the coordinate space, its composition and inverse maps, path concatenation and linearization, the canonical text, axis distance, prefix order, boxes, and the conformance conditions over those objects. It does not define:
+
+- hash functions, cryptographic digests, signatures, encryption, authentication, and key derivation;
+- record formats, record-level address derivation, storage media, wear, recovery, and behavior after power loss. Record-level address derivation is defined separately on top of this coordinate space;
+- time sources, clocks, scheduling, or timing guarantees;
+- policy, authorization, or implementation behavior beyond the conformance conditions.
+
+Empirical evidence, including hardware runs, conformance tests, and measurements, is maintained outside this specification and cites its revision. It does not define the coordinate space and is not part of the conformance conditions.
 
 ## References {.unnumbered .unlisted}
 
@@ -875,392 +535,9 @@ The SynTagma specification [@tagma-syn] complements this document. It defines ho
 \renewcommand{\thesubsection}{\Alph{section}.\arabic{subsection}}
 :::
 
-## Reference Implementation {#sec-appendix-rust}
-
-A reference implementation exists for the coordinate space and is bit-exact with the hardware decoder. It is pre-release and its source is not yet published.
-
-### Core Types
-
-| Type | Description | Key property |
-|------|-------------|--------------|
-| **Coord** | 16-bit value valid in $[0, 11171]$, with three-axis decomposition, composition, field-wise distance, and Unicode display. | Bit-exact with hardware decoder |
-| **CoordPath\<N\>** | Compile-time $N$-element coordinate path, each element a direct array index at its tree depth. | No hashing, no equality comparison |
-| **CoordId\<N\>** | A coordinate path read as an identity, written as $3N$ base-36 characters, three digits an axis [*-@sec-identity-text*]. | The text sorts as the coordinate does |
-| **CoordSet** | Fixed-size bit array over the 11,172-coordinate space, with bitwise union, intersection, and difference. | Single-bit operations; size follows the space, not the data |
-
-The **CoordCube** layer reinterprets the same coordinate path keys as D-dimensional coordinates, enabling proximity, bounding box, and distance queries that the path alone cannot express [*-@sec-appendix-coordcube*]. Construction costs 0.96 ns and axis extraction runs at 319 ps.
-
-#### Space Family
-
-The coordinate-indexed spaces provide hash-free, collision-free addressing by direct array access. Their address spaces range from the 11,172 coordinates of a single axis to $2^{255.5}$ at depth 19, below SHA-256 scale. Dense spaces at depths 1 to 3 answer in 0.39 ns with the working set resident in L1; lazy tree spaces answer in 0.90 ns at depth 2, 5.44 ns at depth 6, and 58.6 ns at depth 19.
-
-### Serialization: base11172
-
-The native serialization maps every coordinate index 0..11171 to exactly one Unicode character (U+AC00 + index). A pair of coordinates encodes a 16-bit value. The encoding is self-validating: characters outside U+AC00..U+D7A3 are immediately detectable as invalid. No special characters, padding, or escaping.
-
-## Benchmarks {#sec-appendix-benches}
-
-A SHA-256 engine requires approximately 10,000 gates and 64--75 cycles per operation, then needs collision resolution and dynamic resizing. UUID generation requires entropy collection and delivers probabilistic uniqueness. The Tagma decoder replaces this with a combinational decoder and a 16-bit register: one Coord covers 11,172 identifiers; six Coords (18 axes) exceed typical distributed system needs; nineteen Coords reach $2^{255.5}$; twenty exceed the SHA-256 $2^{256}$ space.
-
-- Dense lookup throughput: **0.39 ns** for the layouts that fit a dense array (N <= 3), whose address spaces are 22 KB, 119 MB, and 1.27 TB of virtual mapping. The figure is throughput over independent loads, not the latency of a dependent chain; SHA-256's 227 ns in the same table is a dependent computation.
-- Tree lookup cost scales with depth: 2.69 ns at N=3, 5.44 ns at N=6, 58.6 ns at N=19 ($2^{255.5}$), and 62 ns at N=20 ($2^{269}$). Depth is set by the schema, so $10^4$ and $10^{77}$ entries cost the same $N$ dereferences.
-- Nonexistent prefix lookup: CoordSpace **1.65 ns** against **23.05 ms** for a HashMap that must scan ten million entries, because a HashMap has no prefix index. An ordered index answers the same query and is the fair comparison; it is not measured here. Sparse get at 10M entries: 44.9 ms against 1.05 s (23.4x).
-
-:::{ layout-ncol=2 }
-
-{{< include ../_include/bench/fig-bench-identity.qmd >}}
-
-{{< include ../_include/bench/fig-bench-address-space.qmd >}}
-
-:::
-
-- Identity generation: SHA-256 lookup costs 227 ns; the tree fallback (CoordSpaceN) exceeds $2^{256}$ at 20 Coords for 62 ns (↑3.7x), while the measured 19-Coord depth costs 58.6 ns (↑3.9x). The native dense path (CoordSpace, CoordSpace2, CoordSpaceM3) holds at a flat 0.39 ns.
-- Address space: tree fallback lookup cost scales as O(N); native dense path is O(1) flat. Tagma recursion k=1 reaches $5.5 \times 10^{230}$ identifiers (about $10^{76}$ times the SHA-512 space) at 171 ns.
-
-:::{ layout-ncol=3 }
-
-{{< include ../_include/bench/fig-bench-spatial.qmd >}}
-
-{{< include ../_include/bench/fig-bench-edge.qmd >}}
-
-{{< include ../_include/bench/fig-bench-bulk.qmd >}}
-
-{{< include ../_include/bench/fig-bench-micro.qmd >}}
-
-{{< include ../_include/bench/fig-bench-stress.qmd >}}
-
-{{< include ../_include/bench/fig-bench-deep.qmd >}}
-
-:::
-
-Tagma assigns a structural address that is at once a coordinate, an identifier, and a computation target. A hash map computes a bucket from the key; a coordinate is the address. Axis projection, set membership, proximity, and slicing are then arithmetic over the coordinate, and their cost does not grow with the entry count.
-
-> The baseline is Rust's `std::collections::HashMap` with its default hasher. A hash map is amortized O(1) on exact lookups; it degrades under collision and resizing, and it cannot answer a prefix or a range without a scan. The coordinate space keeps an exact lookup at one access and answers range and set queries by arithmetic.
-
-::: {tbl-colwidths="[25, ]"}
-
-| Metric | SHA-256 | CoordSpace (N=1) | CoordSpace2 (N=2) | CoordSpaceM3 (N=3) | CoordSpaceN6 (tree) | CoordSpaceN19 (tree) |
-|--------|---------|-----------------|-------------------|--------------------|--------------------|---------------------|
-| Cost per operation (see note) | 227 ns | 0.39 ns | 0.39 ns | 0.40 ns | 5.44 ns | 58.6 ns |
-| Backing | hash | inline array | dense heap | dense virtual map | sparse tree | sparse tree |
-| Allocation | per-entry heap | 22 KB | 119 MB | 1.27 TB (virtual) | per-node | per-node |
-| Identity size | 32 bytes | 2 bytes | 4 bytes | 6 bytes | 12 bytes | 38 bytes |
-| Addressable space | $2^{256}$ | $1.12 \times 10^4$ | $1.25 \times 10^8$ | $1.39 \times 10^{12}$ | $1.94 \times 10^{24}$ | $8.21 \times 10^{76}$ |
-| Collision | probabilistic ($2^{-128}$) | zero | zero | zero | zero | zero |
-| Native | n/a | Yes (dense) | Yes (dense) | Yes (dense) | No (fallback) | No (fallback) |
-
-:::
-
-All figures are software measurements on ARMv8.4-A silicon, compiled with `rustc` stable in release mode. The dense figures are throughput over independent loads whose single-entry working set is resident in L1, not the latency of a dependent chain and not random access across the full dense allocation, while the SHA-256 figure is the latency of one dependent computation, so the two are not the same quantity. The benchmark harness is part of the pre-release reference implementation and its source is not yet published.
-
-## CoordCube: Spatial Interpretation Layer {#sec-appendix-coordcube}
-
-The CoordCube layer reinterprets existing CoordPath storage keys as D-dimensional coordinates without modifying the underlying key, enabling proximity queries, bounding box enumeration, and distance metrics that fall outside the core CoordPath scope. The full design, benchmarks, and comparison with existing systems are described in the TagmaGeo whitepaper[^tagma-geo]; the reference implementation is pre-release and its source is not yet published.
-
-:::{ layout-ncol=2 }
-
-{{< include ../_include/bench/fig-bench-coordcube-compound-efficiency.qmd >}}
-
-{{< include ../_include/bench/fig-bench-coordcube-proximity.qmd >}}
-
-:::
-
-| Query | CoordPath | CoordCube |
-|-------|-----------|-----------|
-| Point lookup | O(k) direct | O(k) direct |
-| Neighborhood of P | external index required | proximity(r) |
-| Bounding box | manual loop | bounding_box() |
-| Distance metric | manual compute | 1.75 ns hamming |
-| Scale cost (10M entries) | O(k log N) | bounded O(paths) |
-| Empty region check | O(k log N) None | 15.7 ns immediate |
-| Compound axis filter | O(N) scan | 85.7 ns AND |
-
-## Hardware Design Implications {#sec-appendix-hardware}
-
-Tagma changes the problem that hardware must solve alongside the speed at which it solves it. Conventional hardware spends area and energy on finding data through hash computation, cache tag matching, and address translation. Tagma replaces finding with knowing: the coordinate is known at encoding time, so the hardware need only decode.
-
-| Layer | Conventional approach | Tagma-based approach |
-|-------|---------------------|---------------------|
-| ISA | Instructions compute or look up addresses | Instructions carry Tagma coordinates as direct operands |
-| Pipeline | Branch prediction, cache miss handling | Predictable access patterns from coordinate regularity |
-| Cache | Tag comparison, associative lookup | Direct-indexed cache lines, no tag match |
-| Accelerator | Dedicated hash unit for DHT or content addressing | Coordinate arithmetic only; hash unit eliminated |
-| Energy | Dynamic voltage scaling to cover worst-case hash latency | Fixed, minimal decode path; predictable power |
-
-Conventional hardware searches. Tagma hardware interprets. This shifts the hardware design problem from faster computation to simpler decoding. The measured trade is explicit: timing closure costs about 2.5x gates [*-@sec-decoder*], and the N=1 dense case is examined in Section [*-@sec-memory-hierarchy*]. All three operations of the primitive are realized and verified in RTL; the reference implementation and its remaining work are stated in Section [*-@sec-hardware*].
-
-## Hardware verification record {#sec-appendix-hw-record}
-
-This appendix holds what the body states in numbers: the bench, the two device runs, and the figures that support them. The body keeps the results; the detail that makes them checkable lives here.
-
-### The bench
-
-Two boards and a placement boundary, and each answers a question the others cannot. The iCE40 UP5K carries the demo top, which is the decode read by eye: a code point in, three axes out, and no host in the loop. Its placed-and-routed bitstream was recovered and compared against the RTL over all 65,536 code points, so the source and the programmed part agree rather than merely deriving from one another. A third target, the LP384, measures the low-end fit of the same demo: 255 of 384 logic cells (66%) and 31.10 MHz at the 12 MHz constraint. Its recovered bitstream does not simulate yet, so the bitstream claim remains on the UP5K; its placed netlist is compared against the RTL over all 65,536 code points.
-
-The ECP5 carries the images that answer without a person. It is given the anchors `tagma_core` exports, either as a sweep of the valid range or as one value per valid offset drawn from the format's own alphabet, and it recomputes the checksum of the three axes on the die. The host divides and the die multiplies by a reciprocal, so agreement is between two implementations and not one binary run twice. Over 11,172 values, the two agree.
-
-![The ECP5 target on the bench: an iCESugar-Pro v1.3 module seated in its Ext-Board. The verification image runs on the module's ECP5 and reports its verdict over the on-board iCELink, the USB-C port on the module; the carrier's ports reach no FPGA.](../../../_include/icesugar-pro.jpg){#fig-icesugar-ecp5 width=68%}
-
-The verdict leaves the part on the debugger's pins: a pin and a two-bit stage that the top turns into a colour. The stage is two bits because the third pin is the iCELink's SWD clock, which no host write reaches. That is how the record is made without a person at the board.
-
-The check is shown failing, because a check whose only output is a pass is not a check. The volume image is built a second time with one value moved to 11,172, the first value outside the alphabet: the die counts it, keeps it out of the sum, and turns the pin to 0. The exact package goes further and compares the anchors one line at a time on two files that carry the same sum with two packs exchanged; the die refuses the file whose values moved, which a sum cannot see.
-
-
-### The minimum-class device run, in detail
-
-![The part that carries the coordinate as a record address, on the bench.](../../../_include/esp32s3_board.jpg){#fig-minimum-device width=55%}
-
-The reader's working set peaks at 1,648 bytes of a 65,552-byte arena, the 64KB handed over plus its alignment, and the image occupies 447,968 bytes. The first start prepares the region and peaks at 2,384 bytes; later starts hold 1,648 bytes. No index structure stands between a record and its address: the value a writer computes is the value a reader computes, and there is nothing to build as the region fills. A reader that starts after the first does no storage work to find them, because the address is recomputed from the fields rather than restored from a table. There is no rebuild for a start to pay, and the working set stays flat as the region fills.
-
-::: {layout-ncol=2}
-
-```{python}
-#| label: fig-device-footprint
-#| fig-cap: "Footprint against the two budgets the run must fit: 1,648 bytes of the 64KB arena, and 447,968 bytes of the 1MB image slot."
-import matplotlib.pyplot as plt
-
-labels = ['Arena\n(64KB minimum)', 'Image slot\n(1MB)']
-used = [1648, 447968]
-budget = [65536, 1048576]
-share = [100.0 * u / b for u, b in zip(used, budget)]
-
-fig, ax = plt.subplots(figsize=(3.6, 2.4))
-ax.barh(range(2), [100, 100], color='#ececec', edgecolor='black', linewidth=0.8, height=0.5)
-ax.barh(range(2), share, color='#7a7a7a', edgecolor='black', linewidth=0.8, height=0.5)
-for i, (s, u) in enumerate(zip(share, used)):
-    ax.text(s + 2.5, i, f'{s:.1f}%  {u:,} B', va='center', fontsize=6.5)
-ax.set_yticks(range(2))
-ax.set_yticklabels(labels, fontsize=7)
-ax.set_xlim(0, 118)
-ax.set_xlabel('Share of the budget occupied (%)', fontsize=7)
-ax.tick_params(axis='x', labelsize=6.5)
-ax.grid(axis='x', linestyle=':', alpha=0.4)
-fig.tight_layout()
-```
-
-```{python}
-#| label: fig-device-memory
-#| fig-cap: "The reader's working set against the memory of the part, on a log scale: 1,648 bytes inside a 64KB arena, inside 512KB of SRAM."
-import matplotlib.pyplot as plt
-
-labels = ['Part SRAM', 'Arena handed over', "Reader's peak"]
-values = [512 * 1024, 65552, 1648]
-shades = ['#ececec', '#bdbdbd', '#7a7a7a']
-
-fig, ax = plt.subplots(figsize=(3.6, 2.4))
-ax.barh(range(3), values, color=shades, edgecolor='black', linewidth=0.8, height=0.5)
-ax.set_xscale('log')
-ax.set_yticks(range(3))
-ax.set_yticklabels(labels, fontsize=7)
-for i, value in enumerate(values):
-    ax.text(value * 1.18, i, f'{value:,} B', va='center', fontsize=6.5)
-ax.set_xlim(900, 3_000_000)
-ax.set_xlabel('bytes (log scale)', fontsize=7)
-ax.tick_params(axis='x', labelsize=6.5)
-ax.grid(axis='x', linestyle=':', alpha=0.4)
-fig.tight_layout()
-```
-
-:::
-
-### What the decoder costs on a device
-
-The ECP5 numbers come from one flow at one place-and-route run. The demo top is 49 combinational cells and 16 registers with a 22.28 ns cross-domain path, because its inputs come from pins. The pipelined decoder takes its input from a counter, so the register-to-register clock is 148.77 MHz with four stages and four clocks of latency; the critical path is a multiply at 6.72 ns, and the pipeline stops there.
-
-The checksum is the part that ties the device to the reference. A verification top accumulates the three axes over one sweep of the valid range and compares the total against a constant derived from the reference anchors. The verdict, a heartbeat, and a sweep counter leave the die on three pins that the on-board debugger reaches as GPIO, and the board-verify step reads them back over the programming cable.
-
-| Build | Timing | `pin_match` | Measured clock |
-|---|---|---|---|
-| 40 MHz | PASS | 1 | 40.00 MHz, 40.06 MHz |
-| 100 MHz | PASS | 1 | 100.16 MHz, 99.90 MHz |
-| 120 MHz | PASS | 1 | 120.10 MHz, 120.02 MHz |
-| 125 MHz | PASS | 1 | 124.97 MHz, 124.91 MHz |
-| 140 MHz | PASS | 1 | 139.90 MHz, 139.99 MHz |
-| 150 MHz | rejected, 145.99 MHz achievable | not built | not run |
-
-Each row reports the clock from two dividers that count different things, clocks and sweeps, and they agree to a tenth of a percent. The negative control is a build with a deliberately wrong expected constant: it reads as a failure, so the pass above is a comparison that ran.
-
-### What the store costs on a device
-
-The store is 178,752 bits, which is 17.3 percent of the 1,032,192 bits of block RAM on the ECP5 25F, eleven blocks of its fifty-six. A block RAM read costs one clock, or two with the output register, which is the same order as a decode, so on that device the constraint moves from latency to capacity and access pattern. In Sky130 the decoder is 2,826 um^2 and the same bits are 89,000 to 358,000 um^2 at an estimated half to two square micrometres per bit, thirty-two to one hundred and twenty-seven times the decoder.
-
-:::{ layout-ncol=1 }
-
-{{< include ../_include/bench/fig-hw-store.qmd >}}
-
-:::
-
-The sweep comparison is here because it is the number that stops the decode rate being read as a speed claim.
-
-:::{ layout-ncol=1 }
-
-{{< include ../_include/bench/fig-hw-sweep.qmd >}}
-
-:::
-
-## SHA-256 with Tagma Encoding {#sec-appendix-sha-tagma}
-
-SHA-256 output is a 256-bit value. Encoding it as a base-11172 integer, most significant digit first, into 20 coordinates is injective because $11{,}172^{20} \approx 2^{268.9} > 2^{256}$, so no encoding collision is forced. The per-coordinate digits of a radix conversion are not exactly uniform because 11,172 does not divide $2^{256}$; the bias is negligible at 256 bits and does not change the collision bound. Two distinct inputs collide with the probability of SHA-256 itself, approximately $2^{-128}$ for a random pair by the birthday bound. The 19-Coord space ($2^{255.5}$) is smaller than $2^{256}$ and cannot represent every 256-bit digest; it truncates the digest.
-
-## TagmaMap[^tagma-map]: Key-Value Store on Coordinate Primitives {#sec-appendix-tagma-map}
-
-TagmaMap builds a practical key-value storage engine on top of
-the coordinate primitives described in this document. Where the core Tagma
-library provides collision-free O(1) addressing within a single address space,
-TagmaMap extends the model to handle legacy infrastructure requirements that
-fall outside the core library scope: multi-node coordinated sharding,
-persistence to backing stores, protocol adaptation (Redis RESP, S3 REST),
-and operational tooling.
-
-The structural addressing model handles what legacy systems delegate to hash
-functions and index structures: key placement, collision resolution, and
-range partitioning. TagmaMap supplies what the coordinate model intentionally
-abstracts away: durable storage, wire protocols, and cluster management.
-
-The full design and benchmark results are described in the TagmaMap whitepaper;
-the reference implementation is pre-release and its source is not yet published.
-Selected CoordCube benchmarks that measure KV-relevant
-metrics are reproduced below.
-
-### Throughput: Store Density and Proximity
-
-:::{ layout-ncol=3 }
-
-{{< include ../_include/bench/fig-bench-coordcube-store-scale.qmd >}}
-
-{{< include ../_include/bench/fig-bench-coordcube-hitrate.qmd >}}
-
-{{< include ../_include/bench/fig-bench-coordcube-scale.qmd >}}
-
-:::
-
-- CoordCube proximity on dense stores adds 127 ns overhead over sequential lookup, but this overhead is dominated by Vec allocation/push (87%), not coordinate arithmetic (13%).
-- On sparse stores, CoordCube is up to 3.3x faster than sequential lookup (48.5 ns vs 158 ns) because it avoids tree lookups for nonexistent paths.
-- On empty stores, CoordCube returns immediately at 15.7 ns (pure path generation cost), while sequential lookup still pays 158 ns for 9 tree misses.
-- The crossover point where CoordCube becomes faster than sequential is at roughly 55% hit rate. Below this, generating paths and checking is cheaper than looking up known paths.
-- CoordCube query cost is bounded by region size (path count), not store size. HashMap spatial queries cost O(N) full scan. At 10M entries, CoordCube proximity is 285 ns against a HashMap filter at 238 ms, a factor of roughly 8 x 10^5.
-- Hierarchical queries (CoordCube proximity + manual post-filter) are faster than direct KV proximity on multi-character dimensions (547 ns vs 639 ns).
-
-### Throughput: General KV Operations
-
-- Edge: CS2 sparse get sustains 23.4x at 10M entries; CS19 get shows 19-dereference cost (0.50x); drain is 0.72x on the full space.
-- Bulk operations: CoordSpace outperforms HashMap by 14.6--17.3x across all operations on the full 11,172-entry space.
-- Single-get microbenchmark isolates the per-operation cost: 0.82 ns vs 8.50 ns.
-- Stress test: under 500,000 interleaved insert, get, remove, and update operations, CoordSpace completes in 3.64 ms vs HashMap 12.2 ms.
-- Deep tree: CoordSpaceN19 at 100 entries shows the 19-dereference tree traversal cost (7.04 us total over 100 lookups vs 3.53 us for HashMap). Nonexistent key lookup traces the path depth: CoordSpace2 0.39 ns, CoordSpaceN19 2.30 ns, HashMap 20.1 ns.
-
-## Tagma Security[^tagma-sec]: Security Layer on Coordinate Primitives {#sec-appendix-tagma-sec}
-
-Tagma Security builds the security primitive layer for coordination traffic on top of the coordinate primitives described in this document. Routing updates name target paths, resolvers exchange evidence, and the audit trail records what happened; Tagma Security answers the accompanying questions: which principal may act on which path, whether a record is intact, whether the origin of an update can be denied, and what evidence remains. The layer provides integrity, authorization, audit, and non-repudiation over Tagma coordinate objects and coordination traffic.
-
-The security model rests on keyed primitives over public coordinate arithmetic. The composition formula, the linearization rule, and the validity bounds are public specifications, so coordinate structure contributes collision-free addressing while the security guarantees come from keyed hashing (blake3 in the reference implementation). Four modules expose small interfaces: authority (CoordPath Exact/Prefix scope authorization, epoch-scoped revocation), integrity (epoch-bound seals), audit (chained evidence log with inclusion proofs), and channel (non-repudiation receipts). The implementation covers specification milestones 1 to 4 with a legacy pattern as a reverse-verification mirror: the same workflow suite must pass identically on both stacks.
-
-:::{ layout-ncol=2 }
-
-{{< include ../_include/bench/fig-bench-sec-route-update.qmd >}}
-
-{{< include ../_include/bench/fig-bench-sec-authorize.qmd >}}
-
-:::
-
-- Route update workflow: 696.1 ns; the listed module costs (authorize 36.8, seal 171.4, verify 129.2, append 110.3, append 110.3, exchange 132.7) sum to 690.7 ns, leaving 5.4 ns not itemized here. The proxy and trait-object dispatch add no measurable overhead.
-- Epoch replay detection: the four-way seal (record, path, principal, epoch) costs 171.4 ns against 138.8 ns for the record-and-path legacy seal, a 33 ns price for binding the epoch.
-- The tagma-sec pattern adds ~87 ns per update over the legacy baseline (696.1 vs 609.5 ns), the price of replay detection.
-- Authorization is O(scope depth): 36.8 ns for a 2-coord prefix scope, 62.7 ns at 19-coord depth, independent of store size. Deny short-circuits at the first mismatching coord (3.1 ns, ~12x cheaper than Allow); a revoked scope adds one map lookup (40.5 ns).
-- Audit chaining: append costs 110.3 ns (keyed payload hash); chain verification over 10,000 entries costs 9.9 µs, about 1 ns per entry prev-link walk with no hashing. Prove and export are about 20 ns per entry and memory-bound, so offline investigation scales with evidence size rather than log size.
-
-{{< include ../_include/bench/fig-bench-sec-audit.qmd >}}
-
-The full design, benchmark charts, and implementation status are described in the Tagma Security whitepaper and in the Tagma security layer specification[^tagma-spec].
-
-## TagmaMatrix[^tagma-matrix]: Coordinate-Addressed Matrices {#sec-appendix-tagma-matrix}
-
-TagmaMatrix carries the coordinate model to numeric arrays. An element of a rank-2 matrix already has an address in this system: a row and a column are two Coords, and two Coords are a `CoordPath<2>`. Where the core library addresses a path and TagmaMap addresses a stored value, TagmaMatrix addresses the element a path names when the elements form a structure the program computes with.
-
-The crate makes one property checkable. The physical order of the backing bytes is a type parameter and never part of the address, so the same coordinate names the same element whether the bytes are stored row-major or column-major: the same logical matrix in the two orders answers the same coordinates with the same values, produces a byte-identical product, and writes identical bytes. That is relocation invariance, held by test, and it is what lets a matrix move between devices without changing its identity. A wire form follows from the same statement, because a matrix can cross as its coordinates and their values while the receiver lays the bytes out as it likes.
-
-The crate adds the integer product over the elements, `i8` by `i8` into `i32`, whose accumulator is bounded by the coordinate space itself at 181,612,032, so no widening is needed at any addressable width. It is the family member that takes no allocator: `tagma-core` is taken with its defaults off, and a link into a program with no operating system and no global allocator is part of the crate's verification.
-
-The full design and the verification surface are described in the TagmaMatrix whitepaper; the reference implementation is pre-release and its source is not yet published.
-
-## Structural Enumeration in Practice: RISC-V Verification {#sec-appendix-exaverif}
-
-ExaVerif[^exaverif] exhaustively verifies RISC-V custom instruction encodings.
-Its standard pipeline generates the full Cartesian product of field domains
-and filters each combination through constraint checks. At the CVA6 CV-X-IF
-space (5 fields, 33,554,432 raw combinations), this takes 29.7 seconds and
-yields 229,376 valid encodings.
-
-The Tagma-based structural pipeline replaces post-hoc filtering with
-structure-preserving generation. Cross-field constraints (funct3→funct7
-mapping, oneof, enable_mask) are encoded into a `DynCoordSpace<CoordSet>`
-during enumeration setup. The iterator visits only combinations that satisfy
-those constraints a priori. Constraint evaluation on visited combinations is
-identical to the standard pipeline.
-
-The two charts below capture the result. The first shows the speedup across
-all fixtures from the standard pipeline to structural enumeration: 79x at
-Ibex scale, 766x at CVA6 R4 scale. The second zooms into the CVA6 encoding
-space, showing the full 33M space in 29.7 seconds versus 31.3 milliseconds, a 950x reduction in verification time.
-
-:::{ layout-ncol=2 }
-
-{{< include ../_include/bench/fig-bench-exaverif-ibex.qmd >}}
-
-{{< include ../_include/bench/fig-bench-exaverif-cva6.qmd >}}
-
-:::
-
-| Fixture | Raw space | Valid space | Density | Standard evaluate | Structural verify | Speedup |
-|---------|:---------:|:-----------:|:-------:|:-----------------:|:-----------------:|:-------:|
-| Ibex R-type | 524,288 | 92,160 | 17.6% | 3.66 s | 46.1 ms | 79x |
-| CVA6 R4 | 2,097,152 | 12,288 | 0.6% | 1.23 s | 1.60 ms | 766x |
-| CVA6 full | 33,554,432 | 229,376 | 0.7% | 29.7 s | 31.3 ms | 950x |
-
-The speedup is not algorithmic optimization. It is a change in enumeration
-strategy: the standard pipeline generates all 33,554,432 combinations then
-filters, while the structural pipeline generates only the 229,376 valid
-combinations by construction. Every combination that the structural pipeline
-visits, it evaluates with the same constraint checks as the standard
-pipeline. The 99.3% of the space that is invalid is never allocated, never
-iterated, and never tested. This is not faster filtering; it is the
-absence of filtering.
-
-## Petabyte-Scale Science Software: CERN ROOT TTree {#sec-appendix-root-ttree}
-
-ROOT is the data analysis framework of the CERN community, and its TTree columnar format stores the events of nearly every physics analysis. A documented production bottleneck limits the read path: a Fermilab CCESOP analysis over CMS NanoAOD issues 372,000 singular reads averaging 4.6 KB, sustains an effective 33 KB/s, and runs for roughly 14 hours. The measured cause is per-request I/O overhead (system call, cache lookup, context switch), so the cost is per request, not per byte.
-
-A fork of CERN's ROOT replaces branch, basket, and cache traversal with closed-form coordinate arithmetic: an event addressed as (run, luminosity block, event number) resolves to a direct byte offset with no hash and no index scan, while the TTree API and existing analysis code stay unchanged. The store is a fixed-width projection of each event, 320 of the tree's 1,380 leaves with the 276 array fields truncated to their leading element. The table compares the read paths on the full CMS Run2016G DoubleMuon NanoAOD first file (2,315,223 events, 2,155,974,646 bytes).
-
-| Metric | ROOT TTree baseline | Tagma coordinate | Tagma mapped |
-|--------|--------------------:|-----------------:|-------------:|
-| Full-file read | 175.7-181.6 s | 1.76-1.81 s (96.9-103.3x) | 1.37-1.44 s (122.4-130.9x) |
-| Read throughput | 11.8-12.2 MB/s | 3,267-3,372 MB/s | 4,127-4,317 MB/s |
-| Reads per event | 0.20 | 1.00 | 1.00 |
-| Syscalls per event | 0.20 | 1.00 | 0.00 |
-| Analysis workload (20,861 events) | 186.9 s | 2.36 s (79.2x) | n/a |
-
-The ratios compare against the all-branch baseline, and the rows move different payloads: 2.15 GB of compressed file against 5.93 GB of raw records, so the throughput figures are not like for like. The component controls narrow the claim. Decompression removal accounts for 2.21x to 2.29x; against an uncompressed baseline reading the same columns the store is 20.2x, or 25.7x mapped; and against ROOT's best configuration for that payload, 62.4x, or 79.4x mapped. The store's cost does not fall with the number of columns an analysis selects, so on the two-column selection of the analysis workload ROOT's column-selective reader is 3.2x faster, and the store is the cheaper unit above a crossover near 7 columns for the projection, or about 6 with the store mapped. A one-time conversion of the full dataset costs 361.4 s, so the mapped path breaks even just after the second read pass.
-
-The analysis workload reproduces the baseline exactly (20,861 selected events, histogram mean 132.696), and the served bytes match the conversion checksum (233,262,869,086). The full report is the ROOT TTree I/O report[^tagma-root-ttree].
-
-The fork has since carried the store past the projection. The store now carries the whole event, 974 scalar fields and 19 collections at two reads per event; the whole-event row with the branches active runs 137.656 s against a 192.947 s baseline, 1.40 times, because the entry layer rather than the read path decides that comparison, and the index record alone serves a scalar-only selection in 4.29 s, 45 times. The store compresses under the same addressing, 7,082,290,985 to 2,897,372,849 bytes, 2.44 times, with the read path at 12.46 s at 568 MB/s warm and 12.7 s cold, while the compressed store file remains 1.34 times the baseline file's 2,155,974,646 bytes.
-
-The regime the work was aimed at is event-selected access. Reading selected events in list order rather than a scan, the store reads the whole event, the index record and the slice with the 1,380 field branches delivered, in 0.108 s scattered against 0.107 s sequential over 2,000 events, two reads per event, against the baseline's 204.0 s and 683 requests per event: about 1,890 times payload for payload and delivery for delivery, or about 360 times through the block-compressed store. The coordinate also addresses a dataset rather than one file: one shard per run over 38 runs, a run resolved by arithmetic with no scan against the 11.1 s run-branch scan a TChain needs, at 18.1 ms per file to attach against the chain's forced 9.3 ms, and the entry layer at 2.8 times the chain's per-event read over a whole run. The boundaries stay with the results: for the collection store ROOT wins a narrow column selection below about 42 scalar columns for the read path, near 960 with delivery; thread scaling narrows the lead from 14.4 to 12.3 times over eight cores; the entry layer's per-cell cost rises with the scale of the walk, 54.5 microseconds over a shard's first 2,000 cells against 78.9 over 368,008; and multi-terabyte samples, the remote medium, and 128 cores are not measured.
-
-The two charts below capture the result. The first shows the speedup across all measured conditions; the second shows the mechanism on the full dataset: the baseline scatters one event across many small requests, while the coordinate path serves every event with one aligned request and the mapped path adds zero application-level read system calls.
-
-:::{ layout-ncol=2 }
-
-{{< include ../_include/bench/fig-bench-root-ttree-speedup.qmd >}}
-
-{{< include ../_include/bench/fig-bench-root-ttree-requests.qmd >}}
-
-:::
-
 ## Script Comparison {#sec-appendix-scripts}
 
-The full comparison across all examined writing systems. Main-stream computing alphabets (ASCII/Latin, Cyrillic, Greek, Hebrew) are atomic assignments with no combinatorial structure. Devanagari, Thai, and Tibetan combine consonants and vowels with irregular joining rules; not every combination maps to a predefined code point, so no closed-form three-axis decomposition exists. Braille is genuinely combinatorial, but as a 2^6 dot bit pattern rather than a three-axis algebra. Hangul Jamo composes characters as conjoining code-point sequences, so the composition exists but spans multiple code points instead of one closed-form block. Ethiopic and Cherokee are syllabaries: each character is an individually assigned code point, a one-dimensional enumeration. Hangul is the only script that combines a fully contiguous BMP valid range with a complete three-axis decomposition.
+The table compares writing systems in Unicode. Mainstream computing alphabets (ASCII/Latin, Cyrillic, Greek, Hebrew) are atomic assignments with no combinatorial structure. Devanagari, Thai, and Tibetan combine consonants and vowels with irregular joining rules; not every combination maps to a predefined code point, so no closed-form three-axis decomposition exists. Braille is genuinely combinatorial, but as a $2^6$ dot bit pattern rather than a three-axis algebra. Hangul Jamo composes characters as conjoining code-point sequences, so the composition exists but spans multiple code points instead of one closed-form block. Ethiopic and Cherokee are syllabaries: each character is an individually assigned code point, a one-dimensional enumeration. Among the scripts compared here, Hangul is the only one that combines a fully contiguous BMP valid range with a complete three-axis decomposition.
 
 ::: {tbl-colwidths="[20, 20, 25, 25, 10]"}
 
@@ -1271,7 +548,7 @@ The full comparison across all examined writing systems. Main-stream computing a
 | Cyrillic | Y U+0400-U+04FF | N | N | N |
 | Greek | Y U+0370-U+03FF | N | N | N |
 | CJK Unified Ideographs | Y U+4E00-U+9FFF | N (infinite, irregular) | N | N |
-| Japanese(Kana) | Y U+3040-U+30FF | N | N | N |
+| Japanese (Kana) | Y U+3040-U+30FF | N | N | N |
 | Arabic | Y U+0600-U+06FF | N | N | N |
 | Hebrew | Y U+0590-U+05FF | N | N | N |
 | Devanagari | N | N (2D consonant+vowel) | N | N |
@@ -1284,35 +561,14 @@ The full comparison across all examined writing systems. Main-stream computing a
 
 :::
 
-## CoordSpace20
+## Depth-Twenty Address Illustration
 
-This is a single unique atom's address in our observable universe:
+This is a single unique atom's address in the observable universe:
 
 ```text
 2qw00052t3m08mb4rx2ge5vl2b384f6gp04o1601mc1rs2m432g3l44hs5xw
 ```
 
-Twenty axis windows of three base-36 digits form a coordinate path.
-Each window encodes a value drawn from 11,172 possibilities through the
-initial, medial, and final decomposition of the syllable behind it, yielding
-11,172²⁰ ≈ 9.2 × 10⁸⁰ possible addresses. This is enough to assign a unique
-address to each atom in a volume 9.2 times larger than the observable
-universe. Yet the entire address is sixty ASCII characters. It is not a hash
-of a larger datum but the address itself, written so that a filesystem, an
-archive, a shell, and a C string carry it unchanged; the syllable each window
-stands for is still the unit the decoder validates.
+Twenty axis windows of three base-36 digits form a coordinate path of depth twenty. Each window encodes a value drawn from 11,172 possibilities through the initial, medial, and final decomposition of the syllable behind it, yielding $11{,}172^{20} \approx 9.18 \times 10^{80}$ possible addresses. This capacity exceeds the estimated number of atoms in the observable universe by a factor of about 9.2, and the entire address is sixty ASCII characters. It is a coordinate value in canonical text form; each window is validated against the coordinate space by the membership test.
 
-[^tagma-etym]: Greek *τάγμα* from *σύνταγμα* (syn-tagma, *co-ordinate* in English), "a well-ordered arrangement of constituent elements". *Tagma* is the system name; *Coord* is the concrete implementation type.
-[^tagma-repo]: The reference implementation is pre-release and its source is not yet published.
-[^tagma-hw]: Tagma hardware series: [docs.ssccs.org/projects/syntagma/hardware/](https://docs.ssccs.org/projects/syntagma/hardware/)
-[^tagma-map]: TagmaMap whitepaper (DOI: [10.5281/zenodo.21550431](https://doi.org/10.5281/zenodo.21550431)): [docs.ssccs.org/projects/syntagma/tagma-map](https://docs.ssccs.org/projects/syntagma/tagma-map)
-[^tagma-geo]: TagmaGeo whitepaper (draft): [docs.ssccs.org/projects/syntagma/tagma-geo](https://docs.ssccs.org/projects/syntagma/tagma-geo)
-[^tagma-geo-src]: The TagmaGeo reference implementation is pre-release and its source is not yet published.
-[^tagma-map-src]: The TagmaMap reference implementation is pre-release and its source is not yet published.
-[^tagma-sec]: Tagma Security whitepaper: [docs.ssccs.org/projects/syntagma/tagma/security](https://docs.ssccs.org/projects/syntagma/tagma/security)
-[^tagma-spec]: The Tagma security layer specification is pre-release and its source is not yet published.
-[^tagma-matrix]: TagmaMatrix whitepaper (draft): [docs.ssccs.org/projects/syntagma/tagma-matrix](https://docs.ssccs.org/projects/syntagma/tagma-matrix)
-[^tagma-matrix-src]: The TagmaMatrix reference implementation is pre-release and its source is not yet published.
-[^tagma-swref]: Tagma Reference Implementations: [docs.ssccs.org/projects/syntagma/impl](https://docs.ssccs.org/projects/syntagma/impl)
-[^exaverif]: Project ExaVerif, Exhaustive Verification for RISC-V Custom Instructions [docs.ssccs.org/projects/ev](https://docs.ssccs.org/projects/ev)
-[^tagma-root-ttree]: Solving CERN's ROOT TTree I/O bottleneck: [docs.ssccs.org/works/cern/root-ttree/](https://docs.ssccs.org/works/cern/root-ttree/); measured evidence reproducible from the [ROOT fork](https://github.com/ssccsorg/root), its [benchmark](https://github.com/ssccsorg/root/blob/master/benchmarks/tagma/tagma_bench.C), and the [measured artifact](https://github.com/ssccsorg/root/blob/2fc1c8204bdeefcc82c3a34cf4c693ff19906eb5/benchmarks/tagma/result/reference.json) that records every row. The public discussion is in the ROOT forum, in [the first thread](https://root-forum.cern.ch/t/replacing-ttree-i-o-traversal-with-arithmetic-a-coordinate-indexed-read-path-for-cms-open-data) and in [the status thread](https://root-forum.cern.ch/t/coordinate-indexed-read-path-for-root-ttree-status-measurements-and-collaboration-request).
+[^tagma-etym]: Greek *τάγμα* from *σύνταγμα* (syn-tagma, co-ordinate in English), "a well-ordered arrangement of constituent elements". Tagma is the name of the coordinate system; a coordinate is its atomic value.
