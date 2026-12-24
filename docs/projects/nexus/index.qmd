@@ -1,307 +1,661 @@
 ---
-title: neXus
-subtitle: "Content-Addressed State Fabric for Heterogeneous Systems"
+title: "neXus"
+subtitle: "Content-Addressed State Fabric for Heterogeneous Systems."
+date: 2026-09
+date-format: "MMMM, YYYY"
+version-prefix: nexus-doi.org/10.5281/zenodo.22303887
+version-mark: true
+colorlinks: true
+latex-clean: false
 metadata-files:
-  - ../../_include/author.yml
-abstract: |
-  neXus is a runtime that turns any storage backend or agent into a peer
-  of a shared state fabric. A single binary, nex, runs on Wasm,
-  microcontrollers, and cloud VMs. Once attached, the backend becomes a
-  blackboard and the agent becomes a peer, speaking the same
-  Fact–Intent–Hint interface. No orchestrator, no index, no graph
-  database. The fabric scales from one device to an ecosystem.
+  - ../../_include/author.founder.yml
+  - ../../_include/format.pdf.yml
+  - ../../_include/format.html.yml
+format:
+  html:
+    number-sections: true
+    code-font: "Source Code Pro"
+    appendix-style: plain
+  pdf:
+    pdf-engine: xelatex
+    geometry:
+      - margin=16mm
+    keep-tex: true
+    number-sections: true
+    execute:
+      echo: false
+    colorlinks: true
+    linkcolor: darkgray
+    citecolor: gray
+    urlcolor: gray
+    code-block-bg: false
+    code-block-border-left: true
+    include-in-header:
+      text: |
+        \usepackage{xcolor}
+        \usepackage{microtype}
+        \setkeys{Gin}{width=\linewidth,height=\textheight,keepaspectratio}
+        \addtokomafont{disposition}{\rmfamily}
+        \geometry{bottom=1.6cm, footskip=1cm}
+        \IfFileExists{./_files/nexus_whitepaper_metadata.tex}{\input{./_files/nexus_whitepaper_metadata.tex}}{\GenericWarning{}{Metadata: no generated file is present, so the version stamp and the affiliation values are empty. Run 'sdb pre .' to write them.}\providecommand{\affiliationname}{}\providecommand{\affiliationurl}{}\providecommand{\affiliationdomain}{}\providecommand{\authoremail}{}\providecommand{\authorrole}{}}
+        \DeclareTOCStyleEntry[beforeskip=6pt]{default}{section}
+        \DeclareTOCStyleEntry[beforeskip=0pt]{default}{subsection}
+        \makeatletter
+        \def\@maketitle{
+          \begin{center}
+            {\LARGE \bfseries \@title \par}
+            \vspace{1em}
+            {\large \@subtitle \par}
+            \vspace{4em}
+                {\large \@author \thanks{\authorrole; Corresponding author: \texttt{\href{mailto:\authoremail}{\authoremail}}} \par}
+                \vspace{0.3em}
+                {\normalsize \affiliationname \par}
+                \vspace{0.3em}
+                {\normalsize \texttt{\href{\affiliationurl}{\affiliationdomain}} \par}
+            \vspace{2em}
+                {\normalsize \@date \par}
+          \end{center}
+          \vspace{2em}
+        }
+        \makeatother
 ---
 
 ```{python}
 #| include: false
 #| context: local
-
-%run ../../_include/_graphviz.py
-```
-
-```{python}
 title_meta_items = {
     "html": [
-        {"title": "Reference", "link": "./whitepaper.html", "content": "Whitepaper", "icon": "bi bi-file-text"},        
-        {"title": "Reference", "link": "./apps", "content": "Apps", "icon": "bi bi-link"},
-        {"title": "Reference", "link": "../sdbs", "content": "SDBS", "icon": "bi bi-link"},
-        {"title": "Code", "link": "https://github.com/ssccsorg/nex-ext", "content": "nex Extensions", "icon": "bi bi-link"},
-    ]
+        {"title": "References", "link": "./verification/", "content": "Verification", "icon": "bi bi-link"},
+    ],
 }
 ```
 
 {{< include ../../_include/_title_meta_items.qmd >}}
 
-## What it is
+```{python}
+#| include: false
+#| context: local
+%run ../../_include/_graphviz.py
+```
 
-neXus connects storage backends and agents through one shared state
-space. You run a single binary, `nex`, and it attaches to what you
-already have: a database, a file, an agent, a sensor. Once attached,
-each becomes a peer that reads and writes the same three records.
+## Abstract {.unnumbered .unlisted}
 
-- **Fact** — an immutable, validated observation.
-- **Intent** — a proposed exploration with a strict lifecycle: `submit` → `claim` → `heartbeat` → `conclude`.
-- **Hint** — a read-only constraint that bounds what is admissible.
+:::{ layout="[[50, 50]]" }
 
-No orchestrator, no index, no graph database. The same binary runs on a
-microcontroller and on a cloud VM. There is no privileged layer: every
-participant is a peer, defined by what it reads and writes, not by rank.
+:::{#content}
+
+neXus is a peer-to-peer state fabric on which heterogeneous participants (servers, agents, edge devices, data centers, and human-operated terminals) read and write a shared blackboard. Every participant speaks the same interface over a coordinate-addressed record space, regardless of its internal architecture. There is no hierarchy: any peer may observe, act, or coordinate, and the fabric provides the coordination surface. State stays distributed: each nex instance owns the records on its medium, and connections among instances compose one semantic view over their union for a central AI or a human observer. The record kinds are Facts (immutable observations), Intents (bounded proposed operations with a lifecycle), and Hints (constraints on admissible records). Identity is a coordinate path in the Tagma coordinate space, derived from entity kind, origin, creator, and content, so an identity is a value that orders, addresses, and compares. A computation is a directed path of records, and replay of the recorded path reproduces its result. This specification defines the record model, the coordinate identity, the storage and runtime contracts, the conformance conditions, and the boundaries of the specification. Empirical evidence, realizations, and measurements are external to it and cited in the verification note.
+
+:::
+
+:::{#fig-nexus-fabric-frame}
 
 {{< include ./_include/_nexus_fabric.qmd >}}
 
-## Why it exists
+:::
+:::
 
-Every platform dependency is a vulnerability. API changes, price
-increases, and service shutdowns are vectors of disarmament against your
-autonomy. A single state machine makes any storage backend
-interchangeable, turning platform lock-in into a tactical choice rather
-than an architectural constraint.
+## Introduction {#sec-introduction}
 
-Data remains readable by the same code a decade later, regardless of
-which platform hosted it. Platform independence is a survival strategy,
-and neXus is its fabric.
+Generative agents, cloud functions, edge sensors, and human operators each speak different protocols and store state in incompatible backends. Coordinating across them typically requires a central orchestrator, an indexing layer, or a translation gateway, each adding latency, cost, and a single point of failure.
 
-The ecosystem grows by stigmergy: solving a problem deposits verified
-knowledge back into the shared store, and other producers inherit it.
-Value compounds with knowledge depth rather than with raw compute.
+neXus replaces the gateway with a fabric. Any software that can attach to a storage backend or an agent becomes a peer, speaking the same FIH interface. nex is the attachment point: one interface that runs unchanged across execution environments, from a hosted runtime to a bare-metal device. Once attached, the backend becomes a blackboard; the agent becomes a peer. There is no master, no slave, no orchestrator, only a network of observers and actors where the observer is also an actor, and the actor is also an observer.
 
-## Design direction
+The fabric is flat: a sensor node writes Facts, a data center reads them, an agent proposes an Intent, and a human-operated system applies Hints, all through the same coordinate-addressed interface. A record is resolved by its identity rather than by a scan of the record set, and records are immutable. This document states the model and the contracts a conforming implementation satisfies. Where a claim is a definition or a hypothesis rather than an established property, it is labeled as such.
 
-One coordinate space, one protocol, multiple directions, no orchestration.
+## Model {#sec-model}
 
-neXus began as the proof of concept of the SSCCS computational model;
-the platform and the theory describe each other by design. It is a peer
-fabric rather than a platform: no marketplace, no extension rent, no
-central gatekeeper. A producer runs `nex` on their own infrastructure
-and decides what their work is worth.
+neXus is a computing model before it is a system. The model states what computation is: a directed path over immutable records, in which the record is the state and the traversal is the computation. This section states the model itself and the minimal skeleton (@sec-skeleton) that tests it; the following chapters specify the record kinds (@sec-fih), the coordinate identity (@sec-identity), the storage contract (@sec-storage), and the runtime contract (@sec-architecture) that realize it.
 
-## Universal primitives and near-unlimited storage scalability
+*State.* A knowledge state is a triple $K = (F, I, H)$, where $F$ is the set of immutable Facts, $I$ is the set of active Intents, and $H$ is the set of active Hints. Let $\mathcal R$ be the record universe and $\tau: \mathcal R \to T$ map each record to its time coordinate. Every record carries an identity and $\tau(r)$, so $K$ is a spatiotemporal state, and the state of the system is its record.
 
-Every interaction in neXus is expressed through three primitives,
-forming a recursive, self-similar cycle across all scales (agent,
-experiment, project, ecosystem):
+*Operation.* An operation is an Intent $i$ that departs from a set of Facts $\text{src}(i)$ and is bounded by a set of Hints $\text{bnd}(i)$. Concluding the Intent produces exactly one new Fact $f'$:
 
-- Fact: An immutable, validated observation (the output of a concluded Intent).
-- Intent: A proposed exploration with a strict lifecycle: `submit` → `claim` → `heartbeat` → `conclude`.
-- Hint: An injected, read-only constraint guiding admissible agent actions.
+$$ (\text{src}(i),\, i,\, \text{bnd}(i)) \;\vdash\; f' , $$
+
+or, in the algebraic form, $F \times I \times H \rightarrow F'$. No Fact is overwritten; the state advances to
+
+$$ K' = (F \cup \{f'\},\ I \setminus \{i\},\ H), \qquad \mathrm{state}(i) = \mathrm{concluded}, $$
+
+and the Intent's lifecycle state records the conclusion.
+
+*Computation path.* A computation is a sequence of such steps,
+
+$$ \pi = (f_0, i_1, f_1, i_2, \dots, f_n) , $$
+
+where each $f_k$ is the Fact concluded by $i_k$ from the Facts that precede it,
+
+$$ f_k = \mathrm{conclude}\big(\mathrm{src}(i_k),\, i_k,\, \mathrm{bnd}(i_k)\big), \qquad k = 1, \dots, n , $$
+
+and because every step is recorded and no step depends on hidden state, replaying $\pi$ from its recorded Facts reproduces $f_n$ deterministically: replay equals computation. This equality is the property the model guarantees, and the conformance conditions in @sec-compliance state it.
+
+*Closure.* A new capability is a new Intent or a new Hint composed over the same immutable Facts. There is no separate execution model to invent: complex systems are built by composition, and the properties demonstrated by the minimal calculator are the properties every complex design must preserve.
+
+*Scale.* The definitions hold at every scale, from a single agent to an ecosystem; an Observation at dimension $N$ becomes a Hint at dimension $N-1$, which is the property this specification calls scale-invariant and which is specified with the scaling modes in @sec-recursion.
 
 ```{python}
-#| label: fig-FIH-primitives
-#| fig-cap: "Fact → Intent → Fact: recursive chain at every scale."
+#| label: fig-nexus-model
+#| fig-cap: "A computation in the nex model: Facts are consumed and produced by Intents under Hints; the recorded path is replayable, so replay equals recomputation."
 dot("""
-digraph FIH_Primitives {
+digraph NexModel {
     rankdir=LR;
-    splines=ortho;
-    nodesep=0.6;
-    ranksep=0.8;
-    fontname="Arial";
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
 
-    fact_node [label="Fact", shape=circle, style=filled, fillcolor="#a8e6cf", fontsize=14, width=1.2];
-    intent_node [label="Intent", shape=diamond, style=filled, fillcolor="#ffd3b6", fontsize=14, width=1.2];
-    hint_node [label="Hint", shape=box, style=filled, fillcolor="#d4a5a5", fontsize=14, width=1.2];
+    F0 [label="Fact f0\nput 3", fillcolor="#d8f0e0"];
+    I1 [label="Intent i1\nadd", shape=diamond, fillcolor="#ffe9c9"];
+    H1 [label="Hint h1\nbounds the search", fillcolor="#f0dcdc"];
+    F1 [label="Fact f1\nconclude: f1 = f0 + 5", fillcolor="#d8f0e0"];
+    I2 [label="Intent i2", shape=diamond, fillcolor="#ffe9c9"];
+    F2 [label="Fact f2\npath continues", fillcolor="#d8f0e0"];
 
-    fact_node -> intent_node [label="submit(F) → I\npropose exploration", style=bold, color="#5577bb", fontsize=10, minlen=3];
-    intent_node -> fact_node [label="conclude(I) → F\nrecord result", style=dashed, color="#667766", fontsize=10, minlen=3];
-    hint_node -> fact_node [style=dotted, color="#c62828", fontsize=10, minlen=2];
-    hint_node -> intent_node [style=dotted, color="#c62828", fontsize=10, minlen=2];
-    fact_node -> fact_node [label="parent chain", style=dashed, color="#888888", fontsize=9, dir=both];
+    F0 -> I1 [label="evidence"];
+    H1 -> I1 [style=dashed, label="bounds"];
+    I1 -> F1 [label="conclude"];
+    F1 -> I2;
+    I2 -> F2 [label="conclude"];
 }
 """)
 ```
 
-Every Fact carries a provenance hash linking it to its originating
-Intent, forming a deterministic, replayable audit trail. A core rule
-governs scale: *Observe as Fact, act as Intent.* Automated observers
-record findings as Facts, preventing the Blackboard from cluttering with
-unclaimed Intents.
+### The Minimal Skeleton and Computation as Record {#sec-skeleton}
 
-## Architecture overview
+As the first program in a new language is often a calculator, the conformance calculator[^nexcalc] is the calculator of neXus: a minimal core proof. Writing a value creates a Fact at a coordinate, and an operation traverses from Fact to Intent to Fact and produces a new persistent Fact. The algebraic shape of the skeleton is
 
-All participants (verification engines, editors, synthesis tools) are
-equal peers interacting solely via the FIH Blackboard interface. There
-is no privileged orchestrator layer; peers are defined by their role
-(what they read/write), not hierarchy.
+$$ F \times I \times H \rightarrow F' , $$
+
+read as: a set of Facts, an Intent, and a set of Hints determine a new Fact. Nothing is added to the model to make the calculator work; the calculator is the model running unchanged. Its value is conformance: a complex system is designed by composing new Intents and Hints over the same immutable records, and the properties demonstrated by the skeleton are the properties that any complex design must preserve.
+
+The record layer establishes the first consequence: an operation is a traversal recorded as an immutable Fact, the record is the state, and the traversal is the computation. Replay of a recorded path reproduces the result of that path, and no Fact is overwritten. The extension of the record model to learning over accumulated paths is a research hypothesis and is outside this specification.
+
+[^nexcalc]: The conformance calculator is a minimal realization of the record model. It is not part of the conformance conditions.
+
+## The FIH Blackboard Model {#sec-fih}
+
+The model uses three record primitives that form a complete basis for system state. The letters F, I, and H denote the three record kinds, and a neXus blackboard is any storage that can retain them.
 
 ```{python}
-#| label: fig-recursive-blackboard
-#| fig-cap: "Recursive Blackboard: every node can contain sub-Blackboards. FIH at every scale."
+#| label: fig-fih-primitives
+#| fig-cap: "The recursive cycle of the three primitives. An Intent proposes an exploration; its conclusion produces an immutable Fact; Hints bound both."
 dot("""
-digraph RecursiveBlackboard {
-    rankdir=LR; 
-    fontname="Arial"; compound=true;
+digraph FihCycle {
+    rankdir=LR;
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
 
-    subgraph cluster_galaxy {
-        label="Ecosystem Blackboard Node"; fontsize=14;
+    Fact [label="Fact\nimmutable, validated observation", fillcolor="#d8f0e0"];
+    Intent [label="Intent\nsubmit -> claim -> heartbeat -> conclude", shape=diamond, fillcolor="#ffe9c9"];
+    Hint [label="Hint\nvolatile, read-only constraint", fillcolor="#f0dcdc"];
 
-        F1 [label="F", shape=circle, style=filled, fillcolor="#a8e6cf", fontsize=11, width=0.5];
-        I1 [label="I", shape=diamond, style=filled, fillcolor="#ffd3b6", fontsize=11, width=0.5];
-        H1 [label="H", shape=box, style=filled, fillcolor="#d4a5a5", fontsize=11, width=0.5];
-
-        F1 -> I1 [style=bold, color="#5577bb"];
-        I1 -> F1 [style=dashed, color="#667766"];
-        H1 -> F1 [style=dotted, color="#776666"];
-
-        subgraph cluster_project {
-            label="Project Blackboard"; fontsize=12;
-            style=filled; fillcolor="#e4f8e4"; color="#339933"; penwidth=2;
-
-            F2 [label="F", shape=circle, style=filled, fillcolor="#a8e6cf", fontsize=10, width=0.45];
-            I2 [label="I", shape=diamond, style=filled, fillcolor="#ffd3b6", fontsize=10, width=0.45];
-            H2 [label="H", shape=box, style=filled, fillcolor="#d4a5a5", fontsize=10, width=0.45];
-
-            F2 -> I2 [style=bold, color="#5577bb"];
-            I2 -> F2 [style=dashed, color="#667766"];
-
-            subgraph cluster_exp {
-                label="Experiment Blackboard"; fontsize=10;
-                style=filled; fillcolor="#fef8d8"; color="#bb9922"; penwidth=1.5;
-
-                F3 [label="F", shape=circle, style=filled, fillcolor="#a8e6cf", fontsize=9, width=0.4];
-                I3 [label="I", shape=diamond, style=filled, fillcolor="#ffd3b6", fontsize=9, width=0.4];
-                H3 [label="H", shape=box, style=filled, fillcolor="#d4a5a5", fontsize=9, width=0.4];
-
-                F3 -> I3 [style=bold, color="#5577bb"];
-                I3 -> F3 [style=dashed, color="#667766"];
-
-                subgraph cluster_agent {
-                    label="Agent Blackboard (primitive)"; fontsize=9;
-                    style=filled; fillcolor="#fce4e4"; color="#bb4444"; penwidth=1.5;
-
-                    F4 [label="F", shape=circle, style=filled, fillcolor="#a8e6cf", fontsize=8, width=0.35];
-                    I4 [label="I", shape=diamond, style=filled, fillcolor="#ffd3b6", fontsize=8, width=0.35];
-                    H4 [label="H", shape=box, style=filled, fillcolor="#d4a5a5", fontsize=8, width=0.35];
-
-                    F4 -> I4 [style=bold, color="#5577bb"];
-                    I4 -> F4 [style=dashed, color="#667766"];
-                    H4 -> F4 [style=dotted, color="#776666"];
-                }
-                H3 -> F4 [style=dotted, color="#776666"];
-            }
-            H2 -> F3 [style=dotted, color="#776666"];
-        }
-        H1 -> F2 [style=dotted, color="#776666"];
-    }
+    Intent -> Fact [label="conclude(i) = f"];
+    Fact -> Intent [label="evidence and provenance"];
+    Hint -> Intent [style=dashed, label="bounds the search"];
+    Hint -> Fact [style=dashed, label="bounds admissible facts"];
 }
 """)
 ```
 
-### nexd: persistent runtime layer
+### Primitives {#sec-fih-primitives}
 
-Bridging the architecture layers to actual execution, `nexd` is the
-native daemon that maintains the FIH blackboard as a persistent process
-and orchestrates agent application lifecycles. It provides Unix socket
-IPC for local clients, process spawn/monitor/kill for child agents, and
-an OODA scheduler for heartbeat monitoring and stale intent eviction.
+A Fact is an immutable record of an observation. It carries its coordinate identity, a content hash, its origin, its creator, and its content. A Fact is never overwritten. An Intent is a stateful record of a proposed operation. It carries its coordinate identity, the addresses of the Facts from which it departs, a description of the operation, its creator, and a lifecycle state; on conclusion it records the address of the Fact it produced. A Hint is a volatile, read-only record that constrains which Intents and Facts are admissible in a given scope. Hints may be evicted after a declared lifetime.
+
+A governing rule keeps the blackboard clean at scale: observers record what they find as Facts, and actors propose what they intend as Intents. Automated detectors therefore do not accumulate unclaimed Intents; they write idempotent Facts. The rule is stated as *observe as Fact, act as Intent*.
+
+The FIH primitives instantiate the [SSCCS](https://doi.org/10.5281/zenodo.18759106) ontology: a Fact's identity is a Segment, the blackboard scope is a Scheme, a Hint is a Field constraint, and a conclusion is an Observation.
+
+### Lifecycle {#sec-lifecycle}
+
+Every Intent follows the lifecycle
+
+$$ \text{submit} \rightarrow \text{claim} \rightarrow \text{heartbeat} \rightarrow \text{conclude} , $$
+
+with a release transition that returns a claimed Intent to the submitted state.
+
+A submitted Intent is claimed by a worker, kept alive by heartbeats, and concluded with a result. Conclusion produces a Fact. The lifecycle is the enforcement point for liveness: a crashed or unresponsive worker is detectable from the absence of heartbeats, and an Intent that is never concluded leaves no Fact behind.
+
+Formally, an Intent is a finite state machine over the states
+
+$$ \mathcal{S} = \{\mathrm{submitted},\; \mathrm{claimed},\; \mathrm{active},\; \mathrm{concluded},\; \mathrm{evicted}\} $$
+
+with the state $s(i)\in\mathcal{S}$ and the transition relation
+
+$$ \begin{aligned}
+\mathrm{claim} &: \mathrm{submitted}\to\mathrm{claimed},\\
+\mathrm{heartbeat} &: \mathrm{claimed}\to\mathrm{active},\quad \mathrm{active}\to\mathrm{active},\\
+\mathrm{release} &: \mathrm{claimed}\to\mathrm{submitted},\\
+\mathrm{release} &: \mathrm{active}\to\mathrm{submitted},\\
+\mathrm{conclude} &: \mathrm{active}\to\mathrm{concluded},\\
+\mathrm{timeout} &: \mathrm{submitted}\to\mathrm{evicted}.
+\end{aligned} $$
+
+Conclusion emits a Fact and records its address in the Intent:
+
+$$ \mathrm{conclude}(i, r) = f',\qquad
+\mathrm{to\_fact}(i) = \mathrm{id}(f'),\qquad
+\mathrm{from\_facts}(i) \subseteq F . $$
+
+A claim is atomic. Let $\mathrm{holder}(i)$ be the worker bound to an Intent by a claim and $w$ a worker. A successful claim requires $s(i)=\mathrm{submitted}$, sets $s(i)=\mathrm{claimed}$, binds $\mathrm{holder}(i)=w$, and sets $\mathrm{last}(i)$ to the claim time; concurrent claim attempts on the same Intent have at most one winner. A heartbeat, release, or conclusion succeeds only for $w=\mathrm{holder}(i)$.
+
+Let $\mathrm{last}(i)\in T\cup\{\bot\}$ be the time of the last lease event (the claim time, then each heartbeat), $\mathrm{created}(i)\in T$ the creation time, $t_{\mathrm{now}}\in T$ the current time, and $\tau_h,\tau_e>0$ the heartbeat and eviction bounds. A claim grants a lease that starts at the claim time and is refreshed by heartbeat; the lease is valid while
+
+$$ \mathrm{lease}(i) \iff s(i)\in\{\mathrm{claimed},\mathrm{active}\}\ \land\ \mathrm{last}(i)\ne\bot\ \land\ t_{\mathrm{now}}-\mathrm{last}(i)\le\tau_h . $$
+
+The lease expires strictly after the bound. An expired claim is released to $s(i)=\mathrm{submitted}$ with $\mathrm{holder}(i)=\bot$, after which a new claim can succeed. An unclaimed Intent is evicted when it is older than the eviction bound; a claimed Intent survives until release or conclusion:
+
+$$ \begin{aligned}
+s(i)\in\{\mathrm{claimed},\mathrm{active}\}\ \land\ \neg\,\mathrm{lease}(i)
+&\implies \mathrm{release}(i),\\
+s(i)=\mathrm{submitted}\ \land\ t_{\mathrm{now}}-\mathrm{created}(i)>\tau_e
+&\implies \mathrm{evict}(i).
+\end{aligned} $$
+
+Let $h(r)$ be the content hash of a record $r$. The record layer maintains the invariants
+
+$$ \mathrm{to\_fact}(i)=\mathrm{id}(f')\implies f'\in F,\qquad
+\forall f,f'\in F:\ \mathrm{id}(f)=\mathrm{id}(f')\implies h(f)=h(f') . $$
+
+The no-overwrite invariant requires that one coordinate holds one content hash; a conflicting write is refused.
 
 ```{python}
-#| label: fig-nexd-architecture
-#| fig-cap: "nexd: three concurrent subsystems above a shared blackboard"
+#| label: fig-intent-lifecycle
+#| fig-cap: "Intent lifecycle state machine. Concluded Intents emit Facts; stale claims are released and stale unclaimed Intents are evicted."
 dot("""
-digraph NexdArch {
-    rankdir=TB;
-    splines=ortho;
-    nodesep=0.3;
-    ranksep=0.35;
-    node [fontsize=9, width=1.6, height=0.35];
+digraph IntentLifecycle {
+    rankdir=LR;
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
 
-    subgraph cluster_nexd {
-        label="nexd (daemon)";
-        style=filled; fillcolor="#f0f4f0"; color="#4488cc";
+    Submitted [label="submitted", fillcolor="#fff3cd"];
+    Claimed [label="claimed", fillcolor="#fff3cd"];
+    Active [label="active", fillcolor="#fff3cd"];
+    Concluded [label="concluded", fillcolor="#d8f0e0"];
+    Evicted [label="evicted", shape=doubleoctagon, fillcolor="#f8d7da"];
 
-        ipc [label="IPC Server
-(Unix socket)", shape=box, style=filled, fillcolor="#d4f1f9"];
-        sched [label="Scheduler
-(OODA tick)", shape=box, style=filled, fillcolor="#fff9c4"];
-        pm [label="Process Manager
-(spawn / monitor)", shape=box, style=filled, fillcolor="#ffe0b2"];
-        bb [label="FIH Blackboard
-(shared state space)", shape=box, style=filled, fillcolor="#a8e6cf"];
-
-        ipc -> bb;
-        sched -> bb;
-    }
-
-    external [label="External Agents\n(nex-* applications)", shape=box, style=filled, fillcolor="#e1bee7"];
-    external -> ipc [label="JSON-RPC over Unix socket", fontsize=8];
+    Submitted -> Claimed [label="claim(i, agent)"];
+    Claimed -> Active [label="heartbeat(i, agent)"];
+    Active -> Active [label="heartbeat", style=dashed];
+    Active -> Concluded [label="conclude(i, result)"];
+    Claimed -> Submitted [label="release(i, agent)"];
+    Active -> Submitted [label="release(i, agent)"];
+    Submitted -> Evicted [label="timeout"];
+    Concluded [label="concluded\\nemits Fact f"];
 }
 """)
 ```
 
-### The 5-layer architecture
+### Recursion and Scaling Modes {#sec-recursion}
 
-| Layer | Logical Component | Core Responsibility |
-|-------|-------------------|---------------------|
-| 1 | Knowledge Graph Engine | Hybrid retrieval (vector + graph + temporal) for documents, entities, simulations, and sensor traces. |
-| 2 | Artifact Ingestion Pipeline | Decoupled, engine-agnostic sync (Object Store → Sync Worker → Queue) ensuring incremental, consistent updates. |
-| 3 | Agentic Research Loop | Stigmergy-based coordination. Planner, Verifier, and Generator interact solely via the FIH Blackboard. |
-| 4 | Learning Loop | On-policy RL (Flow-GRPO) optimizing the Planner using knowledge-graph support, novelty, and reproducibility rewards. |
-| 5 | Contract Governance | On-chain, self-executing protocol defining evidence thresholds, research economy rules, and staking mechanisms. |
+The FIH triad is scale-invariant: the same record structure and the same composition rules reappear at every scale, from a single agent to an ecosystem. A single agent runs a blackboard; a project runs a blackboard whose participants include that agent; an ecosystem runs a blackboard whose participants include projects. Each blackboard is a node that can contain sub-blackboards, and the composition rule is that an Observation at dimension $N$ becomes a Hint at dimension $N-1$. Let $\mathcal B_N=(F_N,I_N,H_N)$ be a blackboard at dimension $N$. The composition relation is
 
-Specification: the [neXus](whitepaper.html#sec-architecture),
-[neXus](whitepaper.html#sec-five-layers),
-[neXus](whitepaper.html#sec-recursion), and
-[neXus](whitepaper.html#sec-ulhm) are detailed in the
-[neXus](whitepaper.html).
+$$ \mathcal B_N \supseteq \mathcal B_{N-1}, \qquad O_N \mapsto H_{N-1} . $$
 
-### FIH as a data structure dimension
+This nesting is structural rather than logical: the same record semantics apply at every level.
 
-FIH primitives form a 3-vector basis for the system state, enabling
-three scaling modes:
+Three scaling modes follow from treating the triad as a three-vector basis of state.
 
-1. **Multi-Blackboard Composition:** Recursive scoping. An Observation at dimension *N* becomes a Hint at dimension *N-1*.
-2. **Temporal Accumulation:** A 4D spatiotemporal graph. Facts are permanent, Intents are transient (leaving a Fact residue), and Hints are garbage-collectible, all timestamped.
-3. **Independent Streaming:** Each primitive operates as an independent pub/sub stream, allowing distributed nexus instances to synchronize via FIH deltas without a shared database.
+1. *Multi-blackboard composition.* Recursive scoping composes blackboards without a central store.
+2. *Temporal accumulation.* State is the quadruple $(F,I,H,\tau)$, where Facts are permanent, Intents are transient and leave a Fact residue on conclusion, and Hints are evictable; every record carries its time coordinate $\tau$.
+3. *Independent streaming.* Each primitive is an independent publish-subscribe stream, so distributed instances synchronize by FIH deltas without a shared database.
 
-## Extension: boundaryless research infrastructure
+## Coordinate Identity and Spatial Addressing {#sec-identity}
 
-Fundamental computing research requires validation beyond text and code.
-neXus extends into a cross-reality research manifold, unifying
-theoretical insights, simulation outputs, and physical measurements.
+Record systems conventionally assign identity by hashing content and resolving collisions probabilistically. neXus derives identity from the coordinate space defined by the [Tagma specification](https://doi.org/10.5281/zenodo.21302508), a contiguous 16-bit coordinate space with 11,172 valid values per coordinate. Tagma defines composition, inverse, linearization, canonical text, and the conformance conditions over them; this specification uses those definitions without change and relies on the cardinality of a coordinate path.
 
-### Mathematical foundation: ULHM
+### Identity Path and Size {#sec-identity-size}
 
-The Universal Latent Isomorphic Manifold (ULHM) framework uses
-*isomorphism* (continuous bijection preserving topological structure) to
-unify disparate modalities. The Verifier applies three canonical loss
-terms to validate cross-domain mappings:
+Let $\mathcal A$ be the 11,172 valid Tagma coordinates, and let $R=|\mathcal A|=11{,}172$. An identity in neXus is a coordinate path $q=(q_0,\ldots,q_{N-1})\in\mathcal A^N$; the record layer uses $N=20$. The identity space is $\mathcal I_N=\mathcal A^N$, with $|\mathcal I_N|=R^N$. Depth 20 is the minimum that injectively encodes a 256-bit digest, since $19\log_2 R\approx 255.5<256$ and $20\log_2 R\approx 268.9$; $|\mathcal I_{20}|=11{,}172^{20}\approx 2^{268.9}$.
 
-- **Continuity loss:** Small changes in one modality map to small changes in the other.
-- **Trust loss:** Preserves neighborhood relationships.
-- **Wasserstein loss:** Aligns global distributions of latent representations.
+The identity value is the authority for ordering, equality, and addressing. Its canonical text is the depth-20 text defined by Tagma: 60 lowercase base-36 characters, three per coordinate. The canonical text map is injective and order-preserving, and a text is accepted only in the canonical form that Tagma defines.
 
-### Extended architecture scope
+The coordinates of a record identity are positional digits of the identity digest. They carry no semantic axis, so a query does not decode a record field from them. The record carries its semantic fields (origin, creator, entity kind, and time) in its own framing; a query names those fields.
 
-| Layer | Current Scope | Extended Scope |
-|-------|---------------|----------------|
-| KG Engine | Documents, code, references | Simulation outputs, robot trajectories, sensor streams, digital twin states |
-| Ingestion Pipeline | Text files (`.md`, `.rs`, etc.) | Binary simulation results, point clouds, telemetry, hardware-in-the-loop data |
-| Agentic Loop | Document-code gap hypotheses | Hypotheses spanning simulation predictions and physical measurements |
-| Learning Loop | Research session outcomes | Experimental validation rates, simulation fidelity, physical reproducibility |
-| Contract Governance | Structural/citation rules | Physical constraints, precision bounds, safety invariants |
+### Semantic Identity and the Conflict Guard {#sec-identity-derivation}
 
-### Key enablers
+Identity is semantic: the coordinate tuple is derived from the entity kind, the origin, the creator, and the content of the record. The same record produced by the same creator under the same origin converges on the same identity, which makes duplicate submission detectable. Let $\mathcal R$ be the record universe, $\mathrm{id}:\mathcal R\to\mathcal A^{20}$ the identity map, and $h:\mathcal R\to\{0,1\}^{256}$ the content hash. The identity is
 
-1. **Episodic Knowledge Graph (eKG):** Evolving Memory transitions from append-only JSONL to an eKG, preserving temporal ordering, agent provenance, and cross-modal coherence for physical reproducibility.
-2. **Isomorphic Bridge:** Enables semantic-guided recovery (completing partial physical observations via formal descriptions) and zero-shot compositional reasoning across simulation and hardware.
-3. **Required Additions:** Multi-Modal Ingestion Handlers, an Isomorphic Verification Layer, and eKG Integration.
+$$ \mathrm{id}(r) = \Phi\big(\mathrm{kind}(r),\, \mathrm{origin}(r),\, \mathrm{creator}(r),\, \mathrm{content}(r)\big) , $$
 
-## Component interaction matrix
+where $\Phi$ is fixed, and it is injective with respect to content up to the collision resistance of $h$. At commit time a content-hash conflict guard checks the target coordinate. Let $c:\mathcal A^{20}\rightharpoonup\{0,1\}^{256}$ map an occupied coordinate to the content hash of its record and be undefined on a free coordinate. The guard accepts a write $w$ exactly when
 
-| Component | KG Engine | Object Store | Sync Worker | Planner | Verifier | Generator | Sim / Hardware |
-|-----------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| KG Engine | ● | | ← synced by | ← queried by | ← grounds | | ← ingests traces |
-| Object Store | | ● | ← read during diff | | | | ← uploaded by |
-| Sync Worker | → del/upd | → list/read | ● | | | | |
-| Planner | → queries | | | ● | → delegates | | → invokes |
-| Verifier | → hybrid + isomorphic | | | ← receives | ● | → signals | ← validates |
-| Generator | | | | | ← triggered | ● | |
+$$ \mathrm{accept}(w) \iff c(\mathrm{id}(w))=\bot \;\lor\; c(\mathrm{id}(w))=h(w) . $$
 
-## Strategic alignment
+A coordinate occupied with a different hash is a conflict and the existing record stands; identical content is an idempotent write. The guard compares hashes so that content equality is decidable without comparing record bodies.
 
-- **Engine-Agnostic:** Synchronization endpoints isolate the system from specific backends, enabling seamless adoption of future KG, simulation, or robotic algorithms.
-- **Zero Lock-in:** All components (object store, queue, KG database, simulation engine) are replaceable with open equivalents.
-- **Research-First:** Optimized strictly for the academic exploration cycle (hypothesize → validate → publish) across digital and physical domains.
-- **Boundaryless by Design:** Physical-digital extension is a natural consequence of existing engine-agnostic patterns, requiring no fundamental architectural rewrite.
-- **Invisible Infrastructure:** nex does not seek attention. Its success is measured by the success of every instance built upon it: a verification engine becoming an industry standard, a development environment powering the next generation of tools, a hardware design flow quietly automating synthesis. Each is a standalone project with its own identity, and simultaneously an implicit nex extension instance. The core fabric remains deliberately unremarkable, like stage equipment that enables the performance without ever stepping into the light.
+The identity function and its encoding are stated in @sec-appendix-coord. The twenty-coordinate identity is the record identity of this specification. Earlier six-coordinate identities are legacy surfaces; they carry no content-injective guarantee and are outside the record-layer contract.
+
+```{python}
+#| label: fig-nexus-identity
+#| fig-cap: "Identity derivation: identifying fields pass through the fixed function Φ to a 256-bit digest, which is encoded as a depth-20 coordinate path and its canonical text."
+dot("""
+digraph NexusIdentity {
+    rankdir=LR;
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
+
+    Fields [label="identifying fields\nkind, origin, creator, content", fillcolor="#e8ecf8"];
+    Phi [label="fixed function Phi", shape=diamond, fillcolor="#ffe9c9"];
+    Digest [label="256-bit digest", fillcolor="#f7f3e8"];
+    Path [label="depth-20 coordinate path\nq in A^20", fillcolor="#d8f0e0"];
+    Text [label="canonical text\n60 base-36 characters", fillcolor="#eef4ee"];
+
+    Fields -> Phi;
+    Phi -> Digest;
+    Digest -> Path [label="injective encoding"];
+    Path -> Text [label="text map"];
+}
+""")
+```
+
+### Determinism and Auditability {#sec-determinism}
+
+An Intent records the Facts it departs from and, on conclusion, the Fact it produced, forming a chain from a conclusion back to the hypotheses and the evidence it relied on. Two properties make that chain auditable. Replay is deterministic: the state is the record set, and what a read builds over it is a cache reconstructed from the records, so two nodes that hold the same record set answer the same set of records. Identity is content-derived: given the same content, origin, and creator, the same coordinate arises on any implementation. The content hash remains in the record as evidence; coordinates give an ordering over the identity space and an address, and do not provide preimage resistance. Hashing is for evidence and coordinates are for structure. The two compose: a digest encoded as coordinates remains verifiable and becomes addressable as a value.
+
+Retrieval imposes no sequence. An enumeration hands the records over a page at a time in the order the channel holds them, and a reader that needs an order states it, either by deriving it from the record's fields, which carry a time coordinate, or by sorting the set it keeps.
+
+Absence and emptiness are different answers and a reader keeps them apart. A peer that has recorded nothing and a peer that was never reached both return no record, so an aggregate states which of the two it observed before it concludes that nothing happened.
+
+## Storage Contract {#sec-storage}
+
+The storage contract defines the record surface a deployment implements. It is a flat key space over a medium: read, write, list, and delete. The contract also defines what a read, a walk, and a derived structure mean.
+
+### The storage surface {#sec-storage-primitives}
+
+The surface is a flat key space with four operations: read, write, list, and delete. A record lives at the key its address implies; the address is the depth-20 canonical text of 60 base-36 characters. Three semantics hold for every implementation.
+
+- Listing a prefix that does not exist is an empty enumeration.
+- A key returned by list is readable by read without modification.
+- Deleting a missing key is a no-op.
+
+A record write is visible to a read of the same instance before it reaches the medium. A flush commits buffered writes to the medium. A walk visits records in key order.
+
+The record is the authority. Let $R$ be the record set and $P_q$ a query predicate. The answer is
+
+$$ \mathrm{Ans}(q)=\{r\in R:P_q(r)\}, $$
+
+and a derived candidate set $C(q)\subseteq R$ is complete for the query when it contains every answer, so that re-checking each candidate recovers the exact answer:
+
+$$ \{r\in C(q):P_q(r)\}=\mathrm{Ans}(q) . $$
+
+Any structure a node derives from the records (a map, an index, or a cache) is reconstructed from the records, every hit is a candidate re-checked against the record, and its presence or absence cannot change the answer. The shape, placement, memory cost, and build strategy of a derived structure are an implementation's own decisions.
+
+Delete belongs to the surface because a node owns the records on its medium and must reclaim space, and because the lifecycle evicts Hint and unclaimed Intent records. Delete is the physical removal of a stored copy from a node. It leaves the identity and content of a Fact unchanged: for a node $n$ holding record set $R_n$, removing a Fact $f$ gives $R_n' = R_n\setminus\{f\}$, while $\mathrm{id}(f)$ and $h(f)$ remain the same. Immutability constrains the value of a Fact; it does not guarantee that every node retains a copy forever. Logical hiding is a read or policy decision that omits a record from a view while the record remains in the record set. Another node holding the same Fact still answers for it, and re-submission of the same content derives the same identity.
+
+The on-medium layout, key prefixes, record encoding, durability policy, tiering, and recovery after an interrupted write are defined by a format specification and are outside this contract.
+
+## Runtime Contract {#sec-architecture}
+
+The runtime is a peer fabric rather than a client-server platform. All participants, whether verification engines, editors, synthesis tools, or sensors, are equal peers that interact only through the FIH record surface. There is no privileged orchestrator; a peer is defined by what it reads and writes, and the same process can act as a blackboard, a peer, or both.
+
+Topology follows from that shape. A peer holds the medium it answers from and reports a write it could not commit, so a fault stays where it happens: a damaged volume costs the records it holds and nothing on a neighbour. The fabric behaves less like a tree, whose interior nodes carry the state of everything beneath them and lose it when they fail, and more like a mycelial network, where a broken strand leaves the rest of the mat intact. The property follows from the same decision as the missing orchestrator: no peer holds another peer's state, so no peer's failure has that state to destroy.
+
+```{python}
+#| label: fig-peer-blackboard
+#| fig-cap: "Peers around a blackboard. Every peer can itself host a nested blackboard, which makes the fabric recursive at every scale."
+dot("""
+digraph PeerBlackboard {
+    rankdir=LR;
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
+
+    BB [label="FIH blackboard\\nFacts, Intents, Hints", shape=cylinder, fillcolor="#d8f0e0"];
+
+    Planner [label="Planner\\nwrites Intents", fillcolor="#e8ecf8"];
+    Verifier [label="Verifier\\nwrites Facts", fillcolor="#e8ecf8"];
+    Generator [label="Generator\\nreads Facts", fillcolor="#e8ecf8"];
+    Editor [label="Editor\\nreads and writes", fillcolor="#e8ecf8"];
+    Sensor [label="Sensor observer\\nwrites Facts", fillcolor="#e8ecf8"];
+
+    subgraph cluster_nested {
+        label="one peer may host a nested blackboard";
+        style=filled; fillcolor="#f7f3e8";
+        Nested [label="sub-blackboard\\nF, I, H at dimension N-1", shape=cylinder, fillcolor="#d8f0e0"];
+    }
+
+    Planner -> BB [label="submit intent"];
+    BB -> Planner [label="facts and hints"];
+    Verifier -> BB [label="conclude to fact"];
+    Generator -> BB [dir=both];
+    Editor -> BB [dir=both];
+    Sensor -> BB [label="observe as fact"];
+    BB -> Nested [style=dashed, label="recursion"];
+}
+""")
+```
+
+### Process boundary {#sec-process-boundary}
+
+Execution may be split into a process that owns the record state and a supervisor that manages it and its clients. The split is a deployment choice. The wire contract between the two is outside this specification and is defined separately by the implementation.
+
+### Design principles {#sec-design-principles}
+
+The posture of the runtime follows three principles.
+
+- Peer runtime: there is no central gatekeeper, and a producer runs a peer on its own infrastructure and owns its records.
+- Local responsibility: a peer owns the records on its medium, applies its own writes, and reports a write it could not commit. Its failure is a gap in the fabric rather than a fault in shared state.
+- Engine-agnostic: the record model names no storage engine and no transport; a deployment selects them, and the record layer is unchanged across selections.
+
+## Knowledge Accumulation and Governance {#sec-governance}
+
+neXus is a state fabric in the semantic sense. Let $\mathcal N$ be the set of nex instances and $R_n$ the record set owned by instance $n$. The topology of state is the family $\mathbf R=(R_n)_{n\in\mathcal N}$; no instance holds the state of another. The record model presents one semantic space over that distributed state: a reader that reaches all instances sees
+
+$$ \mathcal V=\bigcup_{n\in\mathcal N}R_n , $$
+
+and a central AI or a human observer reads the same records through the fabric, traverses accumulated Facts, identifies gaps, and proposes Intents.
+
+```{python}
+#| label: fig-fabric-topology
+#| fig-cap: "Decentralized state topology: each nex instance owns its record set R_n; connections compose the instances, and a reader that reaches all instances sees the semantic view V = union of R_n."
+dot("""
+digraph FabricTopology {
+    rankdir=LR;
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
+
+    subgraph cluster_instances {
+        label="decentralized state topology";
+        style=filled; fillcolor="#eef4ee";
+        N1 [label="nex instance n1\nrecords R1", shape=cylinder, fillcolor="#d8f0e0"];
+        N2 [label="nex instance n2\nrecords R2", shape=cylinder, fillcolor="#d8f0e0"];
+        N3 [label="nex instance n3\nrecords R3", shape=cylinder, fillcolor="#d8f0e0"];
+    }
+
+    View [label="semantic view\nV = union of R_n", shape=ellipse, fillcolor="#e8ecf8"];
+    Observer [label="central AI or human observer", fillcolor="#f7f3e8"];
+
+    N1 -> N2 [dir=both, label="nex connection", constraint=false];
+    N2 -> N3 [dir=both, constraint=false];
+    N3 -> N1 [dir=both, constraint=false];
+    N1 -> View [style=dashed, arrowhead=none];
+    N2 -> View [style=dashed, arrowhead=none];
+    N3 -> View [style=dashed, arrowhead=none];
+    Observer -> View [label="reads, proposes Intents"];
+}
+""")
+```
+
+### Three Fabrics in One {#sec-three-fabrics}
+
+From the perspective of AI agent architectures, neXus provides three fabrics in one: a semantic fabric that records the research process and runs retrieval and gap detection on accumulated Facts, a governance fabric that gates what may be written, evaluates constraints, and keeps an evidence chain, and a storage-routing fabric that lets agents, editors, and verification engines coordinate through one shared interface regardless of which backend holds the state. A conclusion remains traceable to its evidence, and a peer owns the records on its medium.
+
+### Inference and Retrieval Cost {#sec-zero-marginal}
+
+Model inference is confined to the generation of knowledge branches. Traversal, gap detection, and reporting operate on accumulated Facts, so reading and checking accumulated knowledge does not require a model call; inference is spent where a new branch of knowledge is produced. Retrieval itself has a cost. A deployment's medium and query path decide the cost of accessing the records, and a query that a derived structure cannot narrow falls back to a scan of the record set, as @sec-boundaries records.
+
+### Stigmergic Compounding {#sec-stigmergy}
+
+Agents coordinate indirectly through the traces they leave, a mechanism known as stigmergy. A producer who solves a problem deposits verified knowledge into the shared store, and other producers inherit that knowledge and build on it. The ecosystem grows by recursive compounding of independently verified progress. In this model the accumulated record plays the role that difficulty plays in proof-of-work chains: value compounds with knowledge depth rather than with raw compute, and the same store serves as the coordination medium and the audit trail.
+
+## Comparison with Existing Paradigms {#sec-related}
+
+The FIH blackboard differs from the nearest data-system families in identity, the unit of state, and how change is recorded.
+
+| Paradigm | Identity | Unit of state | Change and history | Query surface |
+|---|---|---|---|---|
+| Knowledge graph | entity or triple key | static entity-relationship triplets | mutation or snapshot | graph traversal |
+| Vector store | vector key | embedding and metadata | overwrite or reindex | similarity search |
+| Event sourcing | event sequence | immutable events | ordered append log | replay and projection |
+| neXus fabric | coordinate path derived from record inputs | Fact, Intent, Hint | recorded FIH paths; replay equals computation | identity and record-field query |
+
+A classical blackboard coordinates problem solvers through shared state; neXus restricts the state to three record kinds with a fixed lifecycle and makes Facts immutable. A neXus Fact stores the research step that produced a statement, so the record is a queryable computational trace. A vector store answers similarity queries over embeddings; the fabric answers identity and field queries over records without a model call. Event sourcing records an ordered event log and derives state by projection; neXus records the state transition itself as a Fact, linked through Intents and Hints, and replay of the recorded path reproduces the result. Agent memory layers in closed ecosystems couple memory to the platform; the FIH primitives decouple memory from any single backend.
+
+A separate axis of comparison is the orchestration harness. Recent agent frameworks coordinate model calls through a fixed program: the harness owns the state machine, lays out the graph or pipeline of steps, and routes messages between roles. neXus inverts this shape. There is no harness-owned state machine and no fixed program; the fabric is a concurrent substrate on which observers act. An observer is an executor (an agent, a sensor, a hardware transducer, or a human-operated terminal), and its only commitment is a set of Hints, the contract that bounds what it may do. Under that contract it reads and writes coordinate-addressed records on the shared blackboard, and coordination between observers is stigmergic: each acts on the traces the others left, with no central router deciding the next step.
+
+| Dimension | Orchestration harness | neXus fabric |
+|---|---|---|
+| Coordination | central harness runs a fixed graph or pipeline | observers coordinate through shared immutable records |
+| State | harness-owned session or context object | the record is the state; the blackboard is append-only |
+| Agent contract | tool and model calls defined by the harness | Hints bound what an observer may do; roles are not assigned |
+| Retrieval | vector or external index chosen by the harness | coordinate addressing via Tagma |
+| Memory | per-run context or external store | FIH records over any backend, decoupled from the platform |
+| Scale | one orchestration run | horizontal fabric of independent nex instances |
+
+The difference is control. A harness composes a fixed sequence and is deterministic by construction, which suits reproducible single workflows. neXus does not sequence observers and does not guarantee a step order, which suits open-ended concurrent accumulation. The two are complementary: a harness may run inside an observer, and the trace that observer leaves is recorded as Facts like any other. The harness does not become the coordination medium of the fabric.
+
+## Boundaries {#sec-boundaries}
+
+The following limits are explicit, and several of them are deliberate design decisions.
+
+- Coordinates give ordering and addressing, not preimage resistance. The content hash is retained in the record as evidence; identity claims are scoped to structure, and cryptographic claims are scoped to the hash.
+- The conflict guard sits on the record submission path. A direct writer that bypasses submission can place a record at an occupied coordinate. Identity stability is part of the contract, and conforming applications derive identity from content.
+- A whole-volume import is a restore operation and is outside the per-record conflict guard.
+- Physical deletion and logical hiding are distinct. Delete removes a stored copy from one node's medium; hiding withholds a record from a view while the record remains intact. Neither changes a Fact's identity or content.
+- The twenty-coordinate identity is the record identity. Earlier six-coordinate identities are legacy surface and carry no content-injective guarantee.
+- Recording everything is expensive. The skeleton is a reference, not a product; the claim is that the record is the value, and the cost must be measured. This specification makes no performance claim.
+- The extension of the record model to path-accumulated learning is a hypothesis with a falsifiable program. It is outside this specification.
+- The governance economy, consensus, ordering, and propagation are application-layer programs over the record layer. They are outside this specification.
+- A derived structure narrows a query only over the fields the query binds. A query that binds no field the structure covers falls back to a scan of the record set.
+- The twenty-coordinate identity is an encoding of a digest. Its digits are positional, and a query names record fields rather than identity digits.
+- The transport and I/O layer beneath the record layer is defined separately. The record layer carries no claim about a particular transport.
+
+## Conformance {#sec-compliance}
+
+An implementation is neXus-conformant if and only if it satisfies all of the following conditions.
+
+Record kinds. The implementation provides exactly three record kinds. A Fact is immutable and carries its identity, content hash, origin, creator, and content. An Intent carries its identity, the Facts it departs from, a description, a creator, and a lifecycle state; on conclusion it records the Fact it produced. A Hint carries its identity, content, and creator. No Fact is overwritten, and a concluded Intent emits exactly one Fact. Let $I_{\mathrm{concluded}}$ be the set of concluded Intents, and let $h(r)$ be the content hash of a record $r$. These invariants are
+
+$$ \forall i\in I_{\mathrm{concluded}}:\ \exists!\, f\in F\ \text{ with }\ \mathrm{to\_fact}(i)=\mathrm{id}(f),\qquad
+\forall f,f'\in F:\ \mathrm{id}(f)=\mathrm{id}(f')\implies h(f)=h(f') . $$
+
+Identity derivation. Every record identity is a depth-20 Tagma coordinate path derived by the fixed function $\Phi(\mathrm{kind}, \mathrm{origin}, \mathrm{creator}, \mathrm{content})$ of @sec-identity-derivation. The function is deterministic and content-derived: the same inputs yield the same identity on every implementation, and distinct content yields a distinct identity up to the collision resistance of the content hash. At depth 20 the resulting 256-bit digest is encoded injectively into the coordinate path. Two conforming implementations derive the same identity for the same inputs.
+
+Coordinate membership and canonical text. Every coordinate is a valid Tagma coordinate and every identity is a depth-20 coordinate path. The canonical text of an identity has length 60, uses only the lowercase base-36 alphabet, and encodes each coordinate in a three-character window. A text is accepted only in the canonical form defined by Tagma. The canonical text map is injective and order-preserving.
+
+Conflict semantics. A write at a free coordinate is accepted. A write at an occupied coordinate with the same content hash is idempotent. A write at an occupied coordinate with a different content hash is refused as a conflict, and the existing record stands.
+
+Lifecycle. An Intent follows the states and transitions of @sec-lifecycle: submitted, claimed, active, concluded, and evicted, with the events claim, heartbeat, release, conclude, and timeout. Claim is atomic: at most one worker holds a claim on an Intent, and heartbeat, release, and conclusion require the holder. The lease is valid while the last lease event is within the heartbeat bound; an expired claim is released to submitted with no holder. An unclaimed Intent older than the eviction bound is evicted. A concluded Intent records the address of the Fact it produced, and the Intent records the Facts it departs from.
+
+Storage contract. The implementation provides the flat key-space surface of @sec-storage with read, write, list, and delete. A record lives at the key its address implies. Listing a missing prefix is an empty enumeration, a listed key round-trips through read, and deleting a missing key is a no-op. A record write is visible to a read of the same instance before it reaches the medium, and a flush commits buffered writes. A walk visits records in key order. Every structure derived from the records is a cache, and every hit is re-checked against the record.
+
+Runtime contract. Peers interact only through the FIH record surface. There is no privileged orchestrator, and every participant may observe, act, or coordinate. A deployment may choose its transport, medium, and process structure.
+
+Bit exactness and representation independence. Two conformant implementations $A$ and $B$ agree on every input $x$ for coordinate composition, decomposition, identity derivation, and canonical text encoding, $A(x)=B(x)$, across languages, platforms, and representations. The coordinate value is the authority for ordering and comparison; the canonical text is a boundary representation.
+
+The coordinate conditions are finite and decidable in the Tagma space. The depth-20 identity space is $\mathcal I_{20}=\mathcal A^{20}$, with
+
+$$ |\mathcal A|=11{,}172,\qquad |\mathcal I_{20}|=11{,}172^{20}, $$
+
+the identity derivation is a fixed function of its inputs, and the canonical text conditions are finite over the depth-20 text set.
+
+The model path of @sec-model instantiates the conditions: a Fact $f_0$ recording the value 3, an Intent $i_1$ bounded by a Hint and proposing the addition of 5, and the Fact $f_1$ concluded from them form $\pi=(f_0,i_1,f_1)$, and replaying $\pi$ from its recorded Facts reproduces $f_1$.
+
+## What This Specification Does Not Define {#sec-not-defined}
+
+This specification defines the record model, the coordinate identity, the storage contract, the runtime contract, and the conformance conditions over those objects. It does not define:
+
+- storage media, on-medium layout, wear, tiering, durability, recovery, and behavior after power loss;
+- numeric representation of records on a medium, byte framing, wire protocol method names, error codes, and interprocess conventions;
+- performance, memory budgets, measurement methods, measured results, or the layout and tuning of any derived index;
+- security, keys, signatures, encryption, authentication, authorization, and policy;
+- scheduling implementation, clock sources, availability guarantees, or time synchronization;
+- the governance economy, consensus, ordering, and propagation;
+- learning extensions, cross-modal verification, application instances, bindings, or roadmap.
+
+Empirical evidence, including conformance tests, realizations, and measurements, is maintained outside this specification and cites its revision; the [verification note](/projects/nexus/verification/) records the checks, conditions, and limits. It does not define the record model or the contracts and is not part of the conformance conditions.
+
+## References {.unnumbered .unlisted}
+
+- SSCCS Initiative, *Scheme–Segment Composition Computing System*, DOI: [10.5281/zenodo.18759106](https://doi.org/10.5281/zenodo.18759106).
+- *Tagma*, coordinate primitive whitepaper, DOI: [10.5281/zenodo.21302508](https://doi.org/10.5281/zenodo.21302508); see also [Tagma verification and boundaries](/projects/syntagma/verification/).
+- *chthon*, IO layer contract, [docs.ssccs.org/projects/chton](https://docs.ssccs.org/projects/chton).
 
 {{< include ../../_include/_license.md >}}
+
+{{< pagebreak >}}
+
+## Appendices {.unnumbered}
+
+```{=latex}
+\appendix
+\renewcommand{\thesection}{\Alph{section}}
+\renewcommand{\thesubsection}{\Alph{section}.\arabic{subsection}}
+```
+
+## FIH Record and Lifecycle Specification {#sec-appendix-fih-spec}
+
+A Fact record is immutable and carries the coordinate identity, the content hash, the origin, the creator, and the content. An Intent record is stateful and carries the coordinate identity, the Facts from which it departs, the address of the Fact it produced on conclusion, a description of the operation, the creator, and a lifecycle state. A Hint record is volatile and carries the coordinate identity, a constraint over admissible Intents and Facts in its scope, and the creator.
+
+| Record | Fields |
+|---|---|
+| Fact | identity, content hash, origin, creator, content |
+| Intent | identity, from_facts, to_fact (on conclusion), description, creator, lifecycle state |
+| Hint | identity, content, creator |
+
+Intent lifecycle states and transitions:
+
+| State | Transition | Meaning |
+|-------|------------|---------|
+| submitted | on write | proposal entered, no worker assigned |
+| claimed | claim(id, agent) | a worker binds to the Intent and holds the lease |
+| active | heartbeat(id, agent) | the worker confirms liveness and refreshes the lease |
+| submitted | release(id, agent) | the holder returns the Intent and the lease ends |
+| concluded | conclude(id, result) | the Intent emits a Fact and records its address |
+| evicted | timeout | stale unclaimed Intent removed |
+
+Governing rules: observe as Fact, act as Intent; a concluded Intent emits exactly one Fact; no Fact is overwritten; an Intent records the Facts it departs from and the Fact it produced.
+
+## Coordinate Identity Specification {#sec-appendix-coord}
+
+An identity is a depth-20 path in the Tagma coordinate space. Let $\mathcal D=\{0,1\}^{256}$ and let $\iota:\mathcal D\hookrightarrow\mathcal I_{20}$ be the encoding of a digest as a base-11,172 depth-20 coordinate path defined by Tagma. The identity function factors as $\Phi=\iota\circ\Psi$, where $\Psi$ maps the record's identifying fields (entity kind, origin, creator, and content) to $\mathcal D$. Because $|\mathcal I_{20}|=11{,}172^{20}>2^{256}$, the encoding is injective. The function $\Psi$ is fixed and shared by every conforming implementation.
+
+| Configuration | Coordinates | Space size | Role |
+|---------------|-------------|------------|------|
+| record identity | 20 | $11{,}172^{20} \approx 2^{268.9}$ | canonical record identity; encodes a 256-bit digest |
+
+Earlier identity forms are legacy surfaces and are outside the record-layer contract.
+
+Conflict semantics: a coordinate occupied by different content is a conflict and the write is rejected; a coordinate occupied by identical content is an idempotent write. The guard compares content hashes, so content equality is decidable without comparing record bodies.
+
+## Storage Contract Specification {#sec-appendix-storage}
+
+The storage surface is a flat key space over a medium, with read, write, list, and delete. A record lives at the key its address implies; the address is the depth-20 canonical text of 60 base-36 characters.
+
+The following semantics hold for every conforming implementation.
+
+- Listing a prefix that does not exist is an empty enumeration and is not an error.
+- A key returned by list is readable by read without modification.
+- Deleting a missing key is a no-op.
+- A record write is visible to a read of the same instance before it reaches the medium.
+- A flush commits buffered writes to the medium.
+- A walk visits records in key order.
+
+The record is the authority. A map, an index, or a cache derived from the records is reconstructed from the records, and every hit of a derived structure is a candidate re-checked against the record. Its presence or absence cannot change the answer.
+
+The on-medium layout, key prefixes, record encoding, durability policy, tiering, and recovery after an interrupted write are defined by a format specification and are outside this contract.
+
+## Glossary {#sec-appendix-glossary}
+
+| Term | Meaning |
+|------|---------|
+| Blackboard | any storage that holds Facts, Intents, and Hints |
+| Fact | immutable observation, addressed by its coordinate identity |
+| Intent | proposed operation with a claim, heartbeat, release, and conclude lifecycle |
+| Hint | volatile, read-only constraint |
+| Identity | a depth-20 coordinate path derived from the record's identifying inputs |
+| Canonical text | the 60-character lowercase base-36 representation of an identity |
+| Conflict guard | content-hash check that refuses a different record at an occupied coordinate |
+| Provenance | the links an Intent records to the Facts it departs from and the Fact it produced |
+| Replay | deterministic reproduction of the result of a recorded path over the record set |
+| Physical deletion | removal of a stored copy from one node's medium; identity and content unchanged |
+| Logical hiding | omission of a record from a view while the record remains intact |
+| Derived index | a structure built from the records to narrow a query; always a cache |
+| Peer | a participant defined by what it reads and writes on the shared record surface |

@@ -1,0 +1,57 @@
+---
+title: "neXus verification and limits"
+subtitle: "Finite coordinate checks, contract checks, and boundaries"
+date: 2026-12
+date-format: "MMMM, YYYY"
+metadata-files:
+  - ../../../_include/author.yml
+  - ../../../_include/format.html.yml
+---
+
+{{< include ../../../_include/_title_meta_items.qmd >}}
+
+## Scope
+
+This note records what has been checked about neXus, under which conditions, and what remains outside the checks. It is informative. The [neXus whitepaper](/projects/nexus/) defines the record model, the coordinate identity, the storage and runtime contracts, and the conformance conditions; this note changes none of them. The checks below are those of the pre-release model and reference-node test suite, which is not published here. The coordinate space checks are recorded in the [Tagma verification note](/projects/syntagma/verification/) and apply to neXus unchanged.
+
+## Coordinate checks
+
+The coordinate space, its composition and inverse, linearization, and canonical text are checked in the [Tagma verification note](/projects/syntagma/verification/); those finite checks apply to neXus unchanged. neXus adds the depth-20 text rule: an identity text has length 60, three lowercase base-36 characters per coordinate, and non-canonical text is refused.
+
+## Identity checks
+
+| Check | Coverage | Result |
+|---|---|---|
+| Derivation determinism | repeated derivation from the same entity, origin, creator, and content | same coordinate path |
+| Input sensitivity | cases with distinct content, origin, or creator | distinct identities |
+| Canonical form | depth-20 identity text | 60 lowercase base-36 characters, round-trip, non-canonical text refused |
+| Digest encoding | selected edge and spread 256-bit digests | distinct 20-coordinate paths |
+| Fact addressing | identical and distinct Fact inputs | stable content-derived identity; different content gives a different identity |
+
+## Model and contract checks
+
+| Check | Coverage | Result |
+|---|---|---|
+| Record model | Fact, Intent, Hint, content hash, and identity fields | pass |
+| Lifecycle | submit, claim, heartbeat, release, conclude; one Fact per conclusion; provenance recorded on the Intent | pass |
+| Eviction | stale unclaimed Intent evicted, claimed Intent kept, evicted record removed from the medium and absent after reopen, Hint evicted by time | pass |
+| Conflict guard | identical retry idempotent; different content at an occupied identity refused as a conflict; no overwrite; guard holds before and after the write reaches the medium | pass |
+| Read surface | read by identity, absent record, ordered walk, early stop of a walk | pass |
+| Storage contract | missing prefix empty, listed key round-trip, missing delete no-op, address implies key, walk in key order, read after write before flush, rebuild from the medium | pass |
+
+The read surface and storage checks run against the reference node.
+
+## Limits and negative results
+
+- The identity digest is encoded injectively into 20 coordinates. Collision resistance rests on SHA-256.
+- A derived structure narrows a query only over the fields the query binds. A query that binds no field the structure covers falls back to a scan of the record set.
+- The reference node answers the contract with the simplest read path. Index structures, caches, write buffering, and recovery belong to a storage implementation and are not part of these checks.
+- Durability, power-loss recovery, memory budgets, and time measurements are deployment results. This note publishes none of them.
+- Governance rules, adversarial verification, learning over accumulated paths, and cross-modal verification are design work outside the verified scope.
+- The coordinate space is finite and decidable; the identity digest composition is fixed, so two conforming implementations agree on every input.
+
+## What remains external
+
+This note makes no claim about storage media, on-medium layout, recovery after power loss, performance, memory budgets, derived structure layout and tuning, wire protocol, security and keys, governance economics, learning extensions, application instances, or workloads outside the stated conditions. The [neXus whitepaper](/projects/nexus/) states the full boundary of the specification.
+
+{{< include ../../../_include/_license.md >}}
