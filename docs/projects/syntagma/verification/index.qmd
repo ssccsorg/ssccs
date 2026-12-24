@@ -1,0 +1,77 @@
+---
+title: "Tagma verification and boundaries"
+subtitle: "Exhaustive checks, conditioned evidence, and limits"
+date: 2026-12
+date-format: "MMMM, YYYY"
+metadata-files:
+  - ../../../_include/author.yml
+  - ../../../_include/format.html.yml
+---
+
+{{< include ../../../_include/_title_meta_items.qmd >}}
+
+## Scope
+
+This note records what has been checked about Tagma, under which conditions, and what remains outside the checks. It is informative. The [Tagma whitepaper](/projects/syntagma/tagma/) defines the coordinate space, canonical text, and conformance conditions; this note changes none of them. The evidence below cites that specification, and the measurements are results of realizations rather than properties of the coordinate space.
+
+## Coordinate checks
+
+The atomic space is finite. Of the 65,536 16-bit values, 11,172 belong to the composition range and 54,364 are structurally invalid. An exhaustive enumeration evaluates the definitions over the full finite input space and checks the properties below.
+
+| Check | Coverage | Result |
+|---|---|---|
+| Membership and range | all 65,536 16-bit values | 11,172 accepted and 54,364 rejected |
+| Composition and inverse | all 11,172 valid values | decomposition is the functional inverse of composition |
+| Composition axis space | all $32^3$ axis triples | the $19 \times 21 \times 28$ range and out-of-range rejection are checked |
+| Linearization | finite paths at the declared depth | injective, with the inverse recovering every path |
+| Canonical text | finite path set at the declared depth | injective and order-preserving, with non-canonical windows rejected |
+
+The model examples and acceptance rules for the text and for depth-two paths are in the whitepaper's Conformance and Identity Text sections. Those rows are the conformance vectors of the definition; the table above names the finite space over which they are decided.
+
+## Realization checks
+
+The same definitions have been realized in software and in combinational hardware. Each realization is compared against the reference decomposition, and the hardware design is then compared against its synthesized and placed forms.
+
+| Check | Coverage | Result |
+|---|---|---|
+| RTL simulation, formula mode | all 11,172 valid values | pass |
+| Reference anchors | all 11,172 valid values | pass |
+| Gate-level netlist simulation | all 11,172 valid values | pass |
+| Formal equivalence, RTL against synthesized netlist | all $2^{16}$ inputs | proven |
+| Placed netlist against RTL, LP384 | all 65,536 values | pass |
+| Recovered bitstream against RTL, iCE40 UP5K | all 65,536 values | pass |
+| Compose against formula and anchors | all $32^3$ axis triples and 11,172 anchors | pass |
+| Distance against two references and a varying-operand sweep | 11,172 values | pass |
+| Compose and distance equivalence | $2^{15}$ axis triples and $2^{32}$ input pairs | proven |
+| Streaming decoder pipeline | four sweeps of the valid space, 44,689 emitted triples | pass |
+
+The verification sources, netlists, and bitstreams are pre-release. The checks were produced by the recorded flows and the reference evaluator; the full harness and the realization sources are not published. Conformance testing and the verification artifacts are available under an evaluation agreement.
+
+## Representative measurements
+
+These measurements are realization results under the stated conditions. They support the realization claims and do not change the coordinate definition. Another part, tool flow, clock, or memory hierarchy is a separate measurement.
+
+| Measurement | Condition | Result |
+|---|---|---|
+| Decoder area and timing, iCE40 UP5K | placed and routed, 12 MHz board constraint | 255 ICESTORM_LC, 59.55 ns critical path, 16.79 MHz Fmax |
+| Decoder fit boundary, LP384 | placed without a board, 12 MHz constraint | 255 of 384 logic cells, 32.15 ns, 31.10 MHz |
+| Streaming decoder, ECP5 | register-to-register path, four pipeline stages | 148.77 MHz Fmax, one value per clock |
+| Segment store | 11,172 slots of 16 bits | about 22 KB raw storage; estimated Sky130 area is 32 to 127 times the decoder |
+
+The decoder on LP384 passes the placed-netlist channel over all 65,536 values. Its bitstream recovery channel is unavailable because the recovery flow misclassified four control outputs as inputs; that channel is not claimed. The iCE40 UP5K bitstream channel passes over all 65,536 values.
+
+## Limits and negative results
+
+- The hardware realization is not a speedup for the single-value dense case. The valid range fits in L1 cache, software reads a value in 0.38 ns, and the hardware path measures 7.14 ns per value. A full sweep takes 1.92 us in software and 80 us on the device at 140 MHz. The hardware value measured here is deterministic embedding and physical control.
+- No energy comparison between software and hardware is claimed. The 3.0 pJ figure is the hardware cost per decode; no software counterpart was measured.
+- The segment store is verified as a behavioral address model over all 11,172 slots and 5,212 reserved addresses. Its SRAM macro depends on a pending memory-macro generation flow.
+- The minimum-class device run exercises the record layer over a flash partition and the software stack. It does not exercise the RTL decoder.
+- Structural validity detects a change that leaves the valid range. It is a membership test with about 24.1 percent single-bit detection as computed in the whitepaper; it does not replace an error-correcting code.
+- Linearization arithmetic is $O(d)$, and a direct-addressed point lookup at a fixed depth is one indexed access after that arithmetic. Range, box, and proximity queries enumerate the paths of the region they cover at $O(d)$ per path. Other query shapes are outside that claim.
+- The board demonstration is partial: the bitstream boots and the validity output drives an LED, while the external switch and LED wiring is not realized. The streaming self-check and the recorded bitstream boot are the realized device channels.
+
+## What remains external
+
+This note makes no claim about hash functions and cryptographic integrity, record formats or record-level address derivation, storage media and recovery after power loss, key storage and security layers, availability of the software and hardware sources, or workloads outside the stated conditions. The [Tagma whitepaper](/projects/syntagma/tagma/) states the full boundary of the specification.
+
+{{< include ../../../_include/_license.md >}}
