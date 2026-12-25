@@ -631,46 +631,6 @@ P_{\mathrm{quiescent}}=\Phi(F_{\mathrm{final}}),
 $$
 independent of the update schedule that reached it. This holds for updates driven by temporal and dependency triggers; observed triggers create feedback and require the convergence condition stated in [*-@sec-appendix-dynamic-field-evolution*].
 
-```{python}
-#| label: fig-field-composition-modes
-#| fig-cap: "Higher-level Field composition modes: hierarchical nesting, parallel observation, and sequential time-indexed application."
-dot("""
-digraph FieldCompositionModes {
-    rankdir=LR;
-    node [shape=box, style="rounded,filled", fontsize=10];
-    edge [fontsize=8];
-
-    subgraph cluster_hier {
-        label="Hierarchical";
-        Parent [label="F_parent", fillcolor="#e8ecf8"];
-        Child1 [label="F_child1", fillcolor="#f0f0f0"];
-        Child2 [label="F_child2", fillcolor="#f0f0f0"];
-        Parent -> Child1;
-        Parent -> Child2;
-    }
-
-    subgraph cluster_parallel {
-        label="Parallel";
-        S [label="Segment s", fillcolor="#d8f0e0"];
-        O1 [label="Omega(s, F1)", fillcolor="#fff3cd"];
-        O2 [label="Omega(s, F2)", fillcolor="#fff3cd"];
-        Pair [label="(P1, P2)", fillcolor="#e8ecf8"];
-        S -> O1;
-        S -> O2;
-        O1 -> Pair;
-        O2 -> Pair;
-    }
-
-    subgraph cluster_seq {
-        label="Sequential";
-        FA [label="F_A at t < t*", fillcolor="#e8ecf8"];
-        FB [label="F_B at t >= t*", fillcolor="#e8ecf8"];
-        FA -> FB [label="time axis"];
-    }
-}
-""")
-```
-
 #### Logical and Binary‑Level Composition Protocols
 
 Beyond purely logical combination, Field composition also serves as a communication primitive in the physical runtime. Fields can be encrypted, signed, or sandboxed at the binary level, enabling secure composition across trust boundaries. This dual nature, logical composition and physical communication unit, makes Fields a unifying abstraction that bridges the logical specification and the hardware-executable representation.
@@ -1196,7 +1156,7 @@ The runtime decouples compile-time structural mapping from run-time observation.
 
 ```{python}
 #| label: fig-runtime-sequence
-#| fig-cap: "Runtime interaction for observe(Σ, F), in call order."
+#| fig-cap: "Runtime interaction for an observation request, in call order."
 dot("""
 digraph RuntimeSequence {
     rankdir=LR;
