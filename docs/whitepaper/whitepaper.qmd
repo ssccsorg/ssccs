@@ -89,7 +89,7 @@ The model is architecture-agnostic: the same Scheme can target CPUs, FPGAs, or c
 
 {{< include _include/_philvis.qmd >}}
 
-**Loops disappear into layout. Data, or state, is the shadow cast by collapsed possibility. Time is one coordinate axis among many.**
+Loops disappear into layout. Data, or state, is the shadow cast by collapsed possibility. Time is one coordinate axis among many.
 
 Computation is observed synthesis, not execution over time. Observation activates the Field, collapses possibility, and produces a projection. The underlying structure remains unchanged. A projection, as the residue of collapse, is transient; it constitutes what we recognize as data or state. Yet throughout this entire process, the fundamental structure itself remains untouched and unaltered.
 
@@ -477,7 +477,7 @@ Two recent results in classical parallelism are structurally related to SSCCS. E
 
 Let $\mathcal{S}$ denote the set of all Segments. A Segment $s \in \mathcal{S}$ is a tuple $(c, id)$ where $c \in \mathbb{R}^d$ represents coordinates in a $d$-dimensional possibility space, and $id = H(c)$ is a cryptographic hash providing a unique identifier.
 
-Its properties are: **Immutability** (once created, a Segment cannot be modified), **Statelessness** (contains no values, only coordinates and identity). Because Segments contain no mutable state, they can be observed concurrently by any number of observers without synchronization. The cryptographic identity ensures that every Segment is uniquely identifiable. For example, on the Unicode Basic Multilingual Plane (BMP), every code point is a fixed 16-bit value, and in a specific contiguous address range code points carry a closed-form compositional structure whose axes are recoverable by integer arithmetic alone. That combination of fixed width and structural composition is a general methodology for primitive computing: a coordinate serves directly as an address in OS-less environments, with no variable-length decoding, no parser, and no hash function. A discrete realization fixes two things the abstract definition leaves open: the width of a coordinate and the order on its values. The reference realization uses signed 64-bit coordinates, so a negative coordinate lies below every positive one, and every order comparison in a substrate is signed for the same reason. The anchor set includes a negative coordinate against negative bounds, which is the case an unsigned comparison fails, so the order is a pinned property rather than a convention. The boundary between the two identities is explicit: the hash identity applies wherever cryptographic integrity or content-derived identity is required, and the closed-form coordinate serves directly as identity where the coordinate structure is self-validating. The tagma block [@tagma2026wp] is an independent project that realizes this property as a concrete case (Appendix [*-@sec-appendix-tagma*]); the full identity analysis is developed in the Tagma whitepaper.
+Its properties are: Immutability (once created, a Segment cannot be modified), Statelessness (contains no values, only coordinates and identity). Because Segments contain no mutable state, they can be observed concurrently by any number of observers without synchronization. The cryptographic identity ensures that every Segment is uniquely identifiable. A fixed-width coordinate can serve directly as an address, with no variable-length decoding or parser, and the Tagma whitepaper [@tagma2026wp] develops a closed-form realization of that property. A discrete realization fixes two things the abstract definition leaves open: the width of a coordinate and the order on its values. The reference realization uses signed 64-bit coordinates, so a negative coordinate lies below every positive one, and every order comparison in a substrate is signed for the same reason. The anchor set includes a negative coordinate against negative bounds, which is the case an unsigned comparison fails, so the order is a pinned property rather than a convention. The boundary between the two identities is explicit: the hash identity applies wherever cryptographic integrity or content-derived identity is required, and the closed-form coordinate serves directly as identity where the coordinate structure is self-validating.
 
 ### Scheme: Structural Blueprint
 
@@ -492,19 +492,19 @@ Formally, $\Sigma = (A, R, L, O)$ where:
 
 #### Axis Types
 
-The axis set $A = \{a_1, \dots, a_k\}$ defines the dimensional structure of a Scheme. Each axis $a_i = (\text{name}_i, \text{type}_i)$ where $\text{type}_i$ belongs to a variant set that includes Discrete, Continuous, Cyclic, Categorical, Relational, and WithUnit axes. Each variant carries distinct semantic meaning (e.g., Discrete for integer coordinates, Continuous for real-valued quantities, Cyclic for periodic dimensions). These axis types are purely semantic; they guide the interpretation of coordinates and the admissible relations between Segments, but do not prescribe a particular physical representation. The compiler uses the axis types to select appropriate layout strategies and to validate structural constraints. (See *-@sec-appendix-scheme-enumerations* [*-@sec-appendix-axis-types*] for more details.)
+The axis set $A = \{a_1, \dots, a_k\}$ defines the dimensional structure of a Scheme. Each axis $a_i = (\text{name}_i, \text{type}_i)$ where $\text{type}_i$ belongs to a variant set that includes Discrete, Continuous, Cyclic, Categorical, Relational, and WithUnit axes. Each variant carries distinct semantic meaning (e.g., Discrete for integer coordinates, Continuous for real-valued quantities, Cyclic for periodic dimensions). These axis types are purely semantic; they guide the interpretation of coordinates and the admissible relations between Segments, but do not prescribe a particular physical representation. The compiler uses the axis types to validate structural constraints and to check a layout declaration against the Scheme's dimensionality. (See *-@sec-appendix-scheme-enumerations* [*-@sec-appendix-axis-types*] for more details.)
 
 #### Structural Relations
 
-The relation set $R \subseteq \mathcal{S} \times \mathcal{S} \times \mathcal{T}$ captures the topological connections between Segments. Each relation is typed according to one of five fundamental categories: **Adjacency** (spatial or conceptual proximity), **Hierarchy** (parent–child relationships), **Dependency** (directed influence), **Equivalence** (symmetric or asymmetric equivalence classes), and **Custom** (user-defined predicates). Each category encompasses a range of sub-types that define precise topological relationships (e.g., Euclidean and Manhattan adjacency, containment and inheritance hierarchy, data-flow and control-flow dependency). Equivalence relations denote logical equivalence; each Segment remains a distinct entity.
+The relation set $R \subseteq \mathcal{S} \times \mathcal{S} \times \mathcal{T}$ captures the topological connections between Segments. Each relation is typed according to one of five fundamental categories: Adjacency (spatial or conceptual proximity), Hierarchy (parent–child relationships), Dependency (directed influence), Equivalence (symmetric or asymmetric equivalence classes), and Custom (user-defined predicates). Each category encompasses a range of sub-types that define precise topological relationships (e.g., Euclidean and Manhattan adjacency, containment and inheritance hierarchy, data-flow and control-flow dependency). Equivalence relations denote logical equivalence; each Segment remains a distinct entity.
 
 Relations are immutable once the Scheme is created; they define the static topology that the compiler maps onto hardware. The compiler uses the relation types to extract independent sub-graphs, optimize locality, and generate observation code that respects the structural dependencies. (See *-@sec-appendix-scheme-enumerations* [*-@sec-appendix-structural-relations*] for more details.)
 
 #### Memory-Layout Abstraction
 
-The mapping $L: \mathbb{R}^d \to \mathcal{L}$ assigns each coordinate a logical address, decoupling the Scheme’s geometric structure from the physical memory hierarchy. The `MemoryLayout` is specified by a `layout_type` and a mapping function. Available layout types include Linear, Row-Major, Column-Major, Space-Filling Curve, Hierarchical, Graph-Based, and Custom layouts, each mapping coordinates to logical addresses in a distinct manner.
+The mapping $L: \mathbb{R}^d \to \mathcal{L}$ assigns each coordinate a logical address, decoupling the Scheme’s geometric structure from the physical memory hierarchy. A memory-layout declaration (the Scheme's `MemoryLayout`) names a layout type and defines a mapping function. Available layout types include Linear, Row-Major, Column-Major, Space-Filling Curve, Hierarchical, Graph-Based, and Custom layouts, each mapping coordinates to logical addresses in a distinct manner.
 
-The logical address $\ell = L(c)$ consists of a space identifier and an offset within that space. It serves as an intermediate representation that the compiler later translates to physical addresses according to the target hardware’s memory hierarchy. The choice of layout type is a critical optimization: it determines how structurally adjacent Segments are placed in physical memory, thereby minimizing data movement during observation. (See *-@sec-appendix-scheme-enumerations* [*-@sec-appendix-memory-layout*] for more details.) An independent project, the chton layer [@chton2026wp], materializes this mapping onto physical media: it separates the IO flow from the storage vessel and routes a coordinate space to concrete origins; the coordinate space and its measurements are presented in Appendix [*-@sec-appendix-tagma*].
+The logical address $\ell = L(c)$ consists of a space identifier and an offset within that space. It serves as an intermediate representation that the compiler later translates to physical addresses according to the target hardware’s memory hierarchy. The layout type in the declaration is a critical design choice: it determines how structurally adjacent Segments are placed in physical memory, thereby minimizing data movement during observation. (See *-@sec-appendix-scheme-enumerations* [*-@sec-appendix-memory-layout*] for more details.) An independent project, the chton layer [@chton2026wp], materializes this mapping onto physical media: it separates the IO flow from the storage vessel and routes a coordinate space to concrete origins.
 
 #### Observation Rules
 
@@ -534,30 +534,25 @@ Mutating $F$ changes which configurations are possible, but does not modify any 
 
 #### Constraint Types
 
-The constraint predicate $C(s)$ of a Field can express a wide variety of admissibility conditions. To aid systematic design, constraints can be categorized into five fundamental types based on their mathematical structure:
+The constraint predicate $C(s)$ of a Field is a conjunction of primitive constraints, each of which belongs to one of five structural types.
 
-1. **Dimensional constraints** restrict the coordinate values of a Segment along one or more axes. They are expressed as inequalities or membership in intervals, e.g., $x \in [a,b]$ or $\|c\| \leq r$. Dimensional constraints are the simplest form of geometric filtering and correspond to traditional bounding‑box or range queries.
+| Type | Formal conjunct | Interpretation |
+|---|---|---|
+| Dimensional | $\bigwedge_{a\in A} s.a \in I_a$ | coordinate ranges or intervals along axes |
+| Topological | $\exists s'\in\mathcal S:\ (s,s')\in R_{\mathrm{adj}} \land \mathrm{dist}_R(s,s')\le k$ | adjacency or bounded graph distance in the Scheme |
+| Algebraic | $f(s.c)=0$ | polynomial or arithmetic equations over the coordinate vector |
+| Logical | Boolean combinations of $C_i(s)$ | composition of Fields |
+| Physical | $s.e\le E_{\max}\land s.\tau\le T_{\max}$ | resource bounds carried on designated axes |
 
-2. **Topological constraints** govern the relational structure between Segments. While the Scheme defines static adjacency and dependency relations, a Field can impose dynamic topological requirements, for example that two Segments must be adjacent, or that a path of a certain length must exist between them. Topological constraints are naturally expressed using the relation set $R$ of the Scheme and can be seen as predicates over the Scheme's graph.
+Let $s.a$ be the coordinate of $s$ on axis $a$, $s.c$ its coordinate vector, and $\mathrm{dist}_R$ the shortest-path distance in the relation graph of the Scheme with adjacency relation $R_{\mathrm{adj}}$. For the physical row, $e$ and $\tau$ denote coordinates on designated resource axes. The Field predicate is
 
-3. **Algebraic constraints** involve equations or inequalities that combine coordinate values with arithmetic operations. Examples include linear equalities $a_1x_1 + \dots + a_kx_k = b$, quadratic forms $c^TQc \leq \epsilon$, or more general polynomial constraints. Algebraic constraints enable rich geometric shapes (spheres, ellipsoids, hyperplanes) and are essential for modelling physical laws.
-
-4. **Logical constraints** are Boolean combinations of other constraints, realized through Field composition. The union ($\cup$), intersection ($\cap$), and product ($\times$) operations allow arbitrary logical connectives (AND, OR, NOT) to be applied across multiple Fields. Logical constraints provide the compositional power needed to build complex admissibility conditions from simpler ones.
-
-5. **Physical constraints** encode real‑world limitations such as energy budgets, timing deadlines, or thermal thresholds. These quantities can be represented as additional coordinate axes (e.g., an energy axis $e$, a latency axis $\tau$) within the Segment's possibility space, or as auxiliary dimensions defined in the Scheme's axis set. Physical constraints are then expressed as inequalities on those axes, e.g., $e \leq E_{\text{max}}$, and can influence the transition matrix $T$ to reflect preferences among admissible Segments.
-
-Formally, the five types contribute conjuncts to the Field predicate:
 $$
-c_{\text{dim}}(s) \equiv \bigwedge_{a} s.a \in I_a, \quad c_{\text{top}}(s) \equiv \text{dist}_R(s, s') \leq k, \quad c_{\text{alg}}(s) \equiv f(s.c) = 0,
+C(s)=\bigwedge_{i} c_i(s).
 $$
-$$
-c_{\text{phys}}(s) \equiv s.e \leq E_{\max} \land s.\tau \leq T_{\max}, \quad C(s) = \bigwedge_i c_i(s),
-$$
-where $\text{dist}_R$ is the shortest path length in the Scheme's relation graph, and logical constraints are realized through Field composition.
 
-This taxonomy is not mutually exclusive; a single Field may contain constraints of several types. The classification serves as a conceptual tool for designers, helping them choose the appropriate constraint representation and composition strategy for a given problem. In practice, the compiler may exploit the structural properties of each type to optimize observation code: dimensional constraints can be evaluated via range‑check circuits, while algebraic constraints may require dedicated arithmetic units. (See [*-@sec-appendix-axis-types*] for a detailed listing of axis types and [*-@sec-appendix-structural-relations*] for relation categories.)
+The five types are not mutually exclusive; a Field may contain conjuncts of several types. The classification identifies the mathematical form of a conjunct and therefore the class of evaluation rule it requires.
 
-A constraint's bound may belong to the structure or to the data. A Scheme that fixes a bound bakes it into the compiled unit, which is the form the assembly reference and its images take. A substrate that receives constraints at run time carries the kind and the bound as data instead: the kind selects a unit from the substrate's unit table, the bound is an operand to that unit, and a composition selects between two such evaluations. The predicate is identical in both cases; what differs is when the bound becomes a number, and therefore whether a new bound requires a new compilation.
+A constraint bound is either structural or dynamic. A structural bound is fixed in the Scheme and compiled with it: it denotes $C_{\mathbf b}(s)=C(s;\mathbf b)$ for a fixed vector $\mathbf b$. A dynamic bound is supplied as data at observation time: it denotes $C(s;\mathrm{kind},b)=\mathrm{eval}_{\mathrm{kind}}(s,b)$, where the kind selects an evaluation unit and $b$ is its operand. The predicate $C(s;\cdot)$ is identical in both cases; the difference is whether a new bound requires compilation. A compositional evaluation of two dynamic bounds uses the same Boolean operation as the corresponding composition rule.
 
 #### Composition {#sec-field-composition}
 
@@ -565,13 +560,13 @@ Field composition refers to the combination of two or more Fields to produce a n
 
 Fields support three fundamental binary operations:
 
-1. **Union** ($\cup$): $F = F_1 \cup F_2$ with $C(s) = C_1(s) \lor C_2(s)$ and $T(s_1, s_2) = \max(T_1(s_1, s_2), T_2(s_1, s_2))$.
+1. Union ($\cup$): $F = F_1 \cup F_2$ with $C(s) = C_1(s) \lor C_2(s)$ and $T(s_1, s_2) = \max(T_1(s_1, s_2), T_2(s_1, s_2))$.
    The union broadens the admissible set, allowing any Segment admissible in either Field. Observation under the union yields projections that satisfy at least one of the original constraints. Because the transition matrix entries can be interpreted as preference weights, taking the maximum corresponds to choosing the higher preference when either Field admits the transition.
 
-2. **Intersection** ($\cap$): $F = F_1 \cap F_2$ with $C(s) = C_1(s) \land C_2(s)$ and $T(s_1, s_2) = \min(T_1(s_1, s_2), T_2(s_1, s_2))$.
+2. Intersection ($\cap$): $F = F_1 \cap F_2$ with $C(s) = C_1(s) \land C_2(s)$ and $T(s_1, s_2) = \min(T_1(s_1, s_2), T_2(s_1, s_2))$.
    Intersection restricts admissibility to Segments that satisfy both constraints, producing a more constrained projection. Using the minimum of the preference weights reflects that a transition is only as strong as its weaker constituent.
 
-3. **Product** ($\times$): $F = F_1 \times F_2$ where the resulting Field operates over the Cartesian product of Segment sets, with constraints and transitions defined componentwise:
+3. Product ($\times$): $F = F_1 \times F_2$ where the resulting Field operates over the Cartesian product of Segment sets, with constraints and transitions defined componentwise:
    $C((s_1, s_2)) = C_1(s_1) \land C_2(s_2)$ and
    $T((s_1, s_2), (s'_1, s'_2)) = T_1(s_1, s'_1) \cdot T_2(s_2, s'_2)$.
    This product enables independent parallel observation of distinct subspaces, for example when the two Fields govern disjoint coordinate axes (e.g., time and frequency). The overall projection becomes an ordered pair of the individual projections.
@@ -616,15 +611,65 @@ digraph FieldComposition {
 """)
 ```
 
-Beyond binary operations, Fields can also be composed in three higher-level ways: hierarchical, sequential, and parallel.
+Beyond binary operations, Fields can be combined in three higher-level modes.
 
-- **Hierarchical composition**: Fields can be nested to create hierarchical structures. A parent Field $F_{\text{parent}}$ may contain child Fields $F_{\text{child}}$ that govern subspaces of the coordinate space. The effective constraints are the conjunction of parent and child constraints, enabling modular refinement of governance. This nesting naturally aligns with modular hardware design (e.g., nested processing units) but adds depth to constraint evaluation, potentially increasing latency.
+| Mode | Formal definition | Condition |
+|---|---|---|
+| Hierarchical | $C_{\mathrm{hier}}(s)=C_{\mathrm{parent}}(s)\land\bigwedge_k C_k(s)$ | child Fields govern subspaces of the parent Field |
+| Parallel | $\Omega_{\parallel}(s;F_1,F_2)=\bigl(\Omega(s;F_1),\Omega(s;F_2)\bigr)$ | independent Fields observe the same Segment concurrently |
+| Sequential (extension) | $F(t)=F_A$ for $t<t_*$, $F(t)=F_B$ for $t\ge t_*$ | the Scheme declares a time axis and $t_A<t_B$ |
 
-- **Parallel composition**: Independent Fields may observe the same Segment simultaneously. Because Segments are immutable, concurrent observations do not interfere. The resulting projections are independent and can be combined via product or other combinators. Parallel composition embodies the inherent concurrency of SSCCS: multiple observers can safely read the same coordinate space without synchronization.
+For sequential composition, the transition matrix over adjacent intervals satisfies
+$$
+T_{A;B}(s_1,s_2)=\sum_{s'} T_A(s_1,s')T_B(s',s_2).
+$$
+The core model does not require this extension.
 
-- **Sequential composition (Extension)**: Fields can be applied in a temporal order: first $F_A$, then $F_B$. Because SSCCS treats time as one coordinate among many, sequential composition can be understood as applying Fields over adjacent time intervals. One interpretation models functional composition of constraint predicates: $C(s) = C_B(C_A(s))$ (where each predicate is viewed as a selector of admissible states) and convolution of transition matrices: $T(s_1, s_2) = \sum_{s'} T_A(s_1, s') \cdot T_B(s', s_2)$. This models processes where constraints evolve over time, such as multi-stage pipelines or state machines. Sequential composition requires ordering guarantees that can be enforced through hardware scheduling or explicit synchronization primitives. It can be presented **as an optional extension;** the core model does not depend on global sequentiality.
+Declarative determinacy states that the quiescent projection set is a function of the final Field configuration:
+$$
+P_{\mathrm{quiescent}}=\Phi(F_{\mathrm{final}}),
+$$
+independent of the update schedule that reached it. This holds for updates driven by temporal and dependency triggers; observed triggers create feedback and require the convergence condition stated in [*-@sec-appendix-dynamic-field-evolution*].
 
-The immutability of Segments eliminates data-race hazards, making parallel composition naturally scalable across many cores. However, coordinating the distribution of Fields and collecting projections may introduce overhead. Hardware support for atomic broadcast of Segment addresses and gather-scatter of projection results can mitigate this overhead, enabling efficient many-observer systems. Declarative determinacy: the projection set at quiescence is a function of the final Field configuration, independent of the update schedule that reached it: $P_{\text{quiescent}} = \Phi(F_{\text{final}})$. This holds for updates driven by temporal and dependency triggers, whose outcomes do not depend on observation results; observed triggers create feedback whose convergence is a separate safety condition.
+```{python}
+#| label: fig-field-composition-modes
+#| fig-cap: "Higher-level Field composition modes: hierarchical nesting, parallel observation, and sequential time-indexed application."
+dot("""
+digraph FieldCompositionModes {
+    rankdir=LR;
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
+
+    subgraph cluster_hier {
+        label="Hierarchical";
+        Parent [label="F_parent", fillcolor="#e8ecf8"];
+        Child1 [label="F_child1", fillcolor="#f0f0f0"];
+        Child2 [label="F_child2", fillcolor="#f0f0f0"];
+        Parent -> Child1;
+        Parent -> Child2;
+    }
+
+    subgraph cluster_parallel {
+        label="Parallel";
+        S [label="Segment s", fillcolor="#d8f0e0"];
+        O1 [label="Omega(s, F1)", fillcolor="#fff3cd"];
+        O2 [label="Omega(s, F2)", fillcolor="#fff3cd"];
+        Pair [label="(P1, P2)", fillcolor="#e8ecf8"];
+        S -> O1;
+        S -> O2;
+        O1 -> Pair;
+        O2 -> Pair;
+    }
+
+    subgraph cluster_seq {
+        label="Sequential";
+        FA [label="F_A at t < t*", fillcolor="#e8ecf8"];
+        FB [label="F_B at t >= t*", fillcolor="#e8ecf8"];
+        FA -> FB [label="time axis"];
+    }
+}
+""")
+```
 
 #### Logical and Binary‑Level Composition Protocols
 
@@ -788,13 +833,13 @@ digraph field_composition_fixed {
 """)
 ```
 
-In safety-critical and extreme-environment deployments (e.g., space computing, autonomous systems), Fields can be compiled into **cryptographically signed, sandboxed binaries**. This dual nature enables post-deployment policy updates, adaptive constraint reconfiguration, and verifiable execution without modifying underlying silicon. By treating fault-tolerance logic as dynamically composable Fields, SSCCS transcends static hardware hardening, allowing systems to evolve resilience strategies in response to changing environmental conditions or mission phases.
+In safety-critical and extreme-environment deployments (e.g., space computing, autonomous systems), Fields can be compiled into cryptographically signed, sandboxed binaries. This dual nature enables post-deployment policy updates, adaptive constraint reconfiguration, and verifiable execution without modifying underlying silicon. By treating fault-tolerance logic as dynamically composable Fields, SSCCS transcends static hardware hardening, allowing systems to evolve resilience strategies in response to changing environmental conditions or mission phases.
 
-**Hand‑off mechanisms**. Fields support secure composition across trust boundaries through cryptographic signing and encryption. A signed Field carries a digital signature that guarantees its integrity and origin; the runtime verifies the signature before allowing composition. An encrypted Field can only be observed by holders of the corresponding decryption key, enabling confidential computation. Sandboxed Fields execute within isolated hardware domains, preventing side‑channel attacks and ensuring fault containment.
+Hand‑off mechanisms. Fields support secure composition across trust boundaries through cryptographic signing and encryption. A signed Field carries a digital signature that guarantees its integrity and origin; the runtime verifies the signature before allowing composition. An encrypted Field can only be observed by holders of the corresponding decryption key, enabling confidential computation. Sandboxed Fields execute within isolated hardware domains, preventing side‑channel attacks and ensuring fault containment.
 
-**Hardware mapping of composed Fields**. When Fields are composed, the compiler maps the resulting logical constraints onto physical hardware units. For example, a union of two Fields may be realized by a multiplexer that selects the admissible Segments from either constituent Field. Intersection can be implemented as a logical AND gate across constraint predicates. Product composition maps to parallel execution units that operate on independent coordinate subspaces. The compiler generates hardware‑specific control logic that respects the composition semantics while preserving determinism.
+Hardware mapping of composed Fields. When Fields are composed, the compiler maps the resulting logical constraints onto physical hardware units. For example, a union of two Fields may be realized by a multiplexer that selects the admissible Segments from either constituent Field. Intersection can be implemented as a logical AND gate across constraint predicates. Product composition maps to parallel execution units that operate on independent coordinate subspaces. The compiler generates hardware‑specific control logic that respects the composition semantics while preserving determinism.
 
-**Composition with cryptographic signatures**. For example, consider two Fields $F_A$ and $F_B$, each signed by different authorities. The runtime verifies both signatures before allowing their intersection $F_A \cap F_B$. This ensures that only authorized constraints are combined, a property crucial for multi‑party secure computation.
+Composition with cryptographic signatures. For example, consider two Fields $F_A$ and $F_B$, each signed by different authorities. The runtime verifies both signatures before allowing their intersection $F_A \cap F_B$. This ensures that only authorized constraints are combined, a property crucial for multi‑party secure computation.
 
 The recursive edge in the diagram illustrates that Fields can contain themselves, enabling self‑similar composition, a property reminiscent of biological ribosomes that translate code into structure and then reuse that structure as new code. This compositional recursion underpins SSCCS’s ability to define adaptive, verifiable computation across scales, a capability that proves especially valuable in safety‑critical and extreme environments. A detailed worked example of constraint intersection is provided in [*-@sec-appendix-field-composition-example*]; the corresponding framework for fault‑tolerant computing in extreme environments is described in [*-@sec-appendix-riscv-space*].
 
@@ -815,9 +860,13 @@ $$
 \end{cases}
 $$
 
-The observation operator is therefore a partial function over $\mathcal{S}$: it is defined only for segments in $\mathcal{A}(\Sigma, F)$. Outside the admissible set, no projection exists. Two segment sets are observationally equivalent under a Field when every observer yields the same projection for both: $S_1 \simeq_F S_2 \iff \forall \Omega.\, \Omega(S_1, F) = \Omega(S_2, F)$. The Field predicate reads a subset of the axes, so equivalence reduces to agreement on the axes it reads.
+The observation operator is therefore a partial function over $\mathcal{S}$: it is defined only for segments in $\mathcal{A}(\Sigma, F)$. Let $\mathrm{read}(F)\subseteq A$ be the set of axes that occur in its predicate $C$ or transition matrix $T$. Two segments are observationally equivalent under $F$ when they agree on those axes:
+$$
+s_1\simeq_F s_2 \iff \forall a\in\mathrm{read}(F):\ s_1.a=s_2.a .
+$$
+The relation extends pointwise to sets; a projector that depends only on the axes in $\mathrm{read}(F)$ produces the same projection on observationally equivalent segments.
 
-If the resolution strategy is deterministic, $\Omega$ is a function of its arguments: for a fixed scheme, field, and time bound, $\Omega$ always produces the same projection. If the strategy is probabilistic, $\Omega$ samples from a distribution defined by the transition weights $T$. No data is moved during observation; segments remain in place.
+If the resolution strategy is deterministic, $\Omega$ is a function of its arguments: for a fixed scheme, field, and time bound, $\Omega$ always produces the same projection. If the strategy is probabilistic, $\Omega$ samples from a distribution defined by the transition weights $T$. Segments remain in place; the logical model moves no input, while substrate-internal accesses are outside the model.
 
 The set of possible next segments from a given segment $s$ is determined by two sources: the projector's adjacency relation $R_\pi$ and the Field's transition matrix $T$, intersected with the admissible set:
 
@@ -829,7 +878,7 @@ The projector defines structural adjacency (nearest neighbours, arithmetic succe
 
 ### Field Evolution and Observation Transition
 
-Fields are mutable by design (see §3.3). An update rule consists of a trigger and a transformation that modifies the Field's constraint predicate $C$ and transition matrix $T$:
+Fields are mutable by design (see the Field definition). An update rule consists of a trigger and a transformation that modifies the Field's constraint predicate $C$ and transition matrix $T$:
 
 $$
 F' = \text{update}(F, \text{trigger}, \text{context}).
@@ -837,22 +886,27 @@ $$
 
 When a Field updates, any previously computed projection becomes stale; a subsequent observation reflects the new Field state. A failed update applies no partial change: the update is the identity on the Field, $\text{update}(F, t, c) = F$ on failure, the previous state is retained, and the failure is recorded on the Field. Partial application would break the determinism and auditability guarantees.
 
-The determinism of an update depends on its trigger type. A temporal trigger is deterministic if its time source is monotonic and reproducible (a fixed-step clock or logical epoch counter); it is non-deterministic if derived from wall-clock time. A dependency trigger is deterministic if the update order is fixed, where the order is a topological order of the dependency graph and dependents observe against their committed versions during the cascade, and a provider updates a binding only after every dependent Field has re-observed the new version, so that $\forall F_d \in \text{Dep}(F_p): v_{\text{commit}}(F_d) \geq v(F_p)$ before the next provider update.
- An event trigger is deterministic only if the event source itself is deterministic. Observed and composite triggers inherit determinism from their constituents.
+The determinism of an update depends on its trigger. Let $F_p$ be a provider Field and $F_d$ a dependent Field. Define the dependency graph $G_{\mathrm{dep}}=(V,E)$ by $(F_p,F_d)\in E$ when $F_d$ depends on $F_p$. A fixed update order is a linear order $\sigma$ on $V$ such that
+$$
+(F_p,F_d)\in E \implies \sigma(F_p)<\sigma(F_d).
+$$
+During a cascade, every dependent reads its version at commit:
+$$
+\forall F_d\in\mathrm{Dep}(F_p):\ v_{\mathrm{commit}}(F_d)\ge v(F_p)
+$$
+before the next provider update. A temporal trigger is deterministic when its time source is monotonic and reproducible; an event trigger is deterministic only when its event source is deterministic; an observed trigger is deterministic when $\Omega$ and its predicate are deterministic; composite determinism is the conjunction of its constituents' determinism conditions. The trigger types are summarized below.
 
-The trigger types are summarised below; formal semantics and determinism properties are provided in [*-@sec-appendix-dynamic-field-evolution*].
-
-| Trigger Type | Description | Deterministic |
-|--------------|-------------|---------------|
-| **Temporal** | After a duration along the Scheme’s time axis (if present) | Yes (fixed rate) |
-| **Event** | External signal (hardware interrupt, network message) | No (unless source is deterministic) |
-| **Observed** | A projection satisfies a predicate immediately after observation | Depends on predicate |
-| **Dependency** | Another Field updates | Yes (if order is fixed) |
-| **Composite** | Logical combination (AND, OR, sequencing) | Depends on components |
+| Trigger | Guard | Update | Deterministic condition |
+|---|---|---|---|
+| Temporal | $t_{\mathrm{now}}-t_{\mathrm{last}}\ge \Delta t$ | $F'=\mathrm{evolve}(F,\Delta t)$ | Scheme declares a time axis; time source is monotonic and reproducible |
+| Event | $e=\text{event\_id}$ | $F'=\mathrm{update}(F,e,\mathrm{ctx})$ | event source is deterministic or from a recorded trace |
+| Observed | $P\models\psi$ | $F'=\mathrm{update}(F,P\models\psi)$ | $\Omega$ is deterministic and $\psi$ has no mutable external input |
+| Dependency | $F_{\mathrm{other}}$ updated | $F'=\mathrm{update}(F,v(F_{\mathrm{other}}))$ | update order is a fixed topological order of $G_{\mathrm{dep}}$ |
+| Composite | guard combination | update combination | all constituents deterministic; sequence order prescribed |
 
 When a Field that participates in a composition (union, intersection, product) is updated, the composite Field is implicitly updated according to the composition rule (e.g., $F_A \cap F_B$ becomes $F_A' \cap F_B$). The runtime tracks versions of constituent Fields and recomposes lazily.
 
-Observation results are ephemeral (see §3.4). Caching with versioning is an implementation optimisation and does not change semantics. Each observation commits to the Field version it resolved against, so the returned result is consistent with that version: $\text{stale}(P) \iff v_{\text{commit}}(P) \neq v_{\text{current}}(F)$. Stale projections are transparently recomputed.
+Observation results are ephemeral (see Observation and Projection). Caching with versioning is an implementation optimisation and does not change semantics. Each observation commits to the Field version it resolved against, so the returned result is consistent with that version: $\text{stale}(P) \iff v_{\text{commit}}(P) \neq v_{\text{current}}(F)$. Stale projections are transparently recomputed.
  The diagram below illustrates the dynamic observation cycle.
 
 ```{python}
@@ -887,7 +941,7 @@ Examples:
 - Temporal evolution, deterministic: A Scheme with a time axis. Field $F$ admits $x \in [0,10]$. Rule: `after(10s)` expands the interval by 2. After 10 seconds, a new observation yields $x \in [0,12]$.
 - Event-driven, non-deterministic: Temperature sensor Scheme. Field $F_0$ admits values > 30 (alarm). An external fire-suppression event triggers update to $F_1$ (threshold > 50). A later observation gives a refined alarm set.
 
-Detailed trigger semantics, versioning implementation notes, and compiler/runtime considerations are provided in [*-@sec-appendix-dynamic-field-evolution*].
+Detailed trigger semantics and determinism properties are provided in [*-@sec-appendix-dynamic-field-evolution*].
 
 ### Structural Isolation
 
@@ -925,9 +979,11 @@ where $E_{\text{obs}}$ is the energy required to perform a single observation, $
 
 #### Immutability and Concurrency
 
-Because Segments are immutable, any number of observations can be performed simultaneously without interference. This property follows directly from the absence of shared mutable state: since Segments cannot be modified, observations on disjoint sets have no side-effects that could affect each other. Consequently, SSCCS enables inherent parallelism without any programmer effort or runtime synchronisation.
-
-See the [Structural Isolation](#structural-isolation) section for a formal statement.
+Because Segments are immutable, observations on disjoint sets commute:
+$$
+\Omega(S_1\cup S_2,F)=\Omega(S_1,F)\times\Omega(S_2,F),
+$$
+and the order of evaluation does not change the result up to observational equivalence. No shared mutable state exists in $\mathcal{S}$, so this concurrency property is structural. The formal condition is given in the [Structural Isolation](#structural-isolation) section.
 
 #### Time as a Coordinate
 
@@ -949,17 +1005,21 @@ where $\text{evolve}$ is a function of the time increment only. When $\text{evol
 
 #### Determinism and Auditability
 
-Observation is deterministic: for identical $\Sigma$, $F$, and $t$, $\Omega$ always yields the same $P$. This follows from the definition of $\Omega$ as a function of $\Sigma$, $F$, and $t$; any non-determinism must be explicitly introduced through the resolution strategy in $O$. When the observation log is append-only, replaying the log from its initial state exactly reconstructs any prior projection without requiring snapshots or checkpoints. The log guarantee has a completeness half: whatever reaches an observer is reconstructable from the log, $\text{obs} \subseteq \text{replay}(L)$, because every input that determined a projection is in it.
- Field updates that are explicit transformations are likewise reversible through the log, which records every Field state; recovery restores the prior version by replay, $F_{t-1} = \text{replay}(L_{<t})$, and a failed update leaves the Field unchanged.
- The claim is conditional on a fixed Field: observed triggers are the one evolution path whose outcome depends on projection results, so a Field driven by observed triggers evolves along a feedback loop whose convergence is a separate safety condition (see [*-@sec-appendix-dynamic-field-evolution*]).
+Observation is deterministic when $\Omega$ is a function of its arguments: for identical $\Sigma$, $F$, and $t$, it yields the same $P$. Let $L$ be the append-only observation log and $\mathrm{replay}(L)$ the set of projections reconstructible from it. The audit condition is
+$$
+\mathrm{obs}\subseteq\mathrm{replay}(L),
+$$
+because every input that determined a projection is recorded. For an explicit Field update $F_t=\mathrm{update}(F_{t-1},e_t,\mathrm{ctx}_t)$, rollback restores $F_{t-1}=\mathrm{replay}(L_{<t})$; a failed update leaves the Field unchanged. The claim is conditional on a fixed Field: observed triggers depend on projection results, so a Field driven by observed triggers follows a feedback loop whose convergence is a separate safety condition (see [*-@sec-appendix-dynamic-field-evolution*]).
 
 ## System Architecture and Compilation
 
+This section states the compile-time contract. Algorithms, data structures, and runtime decomposition belong to the realization.
+
 ### Compiler: Topology Optimizer
 
-A key engineering contribution of SSCCS is that the compiler, rather than generating a sequence of instructions, performs structural mapping of the Scheme onto the target hardware. Where a traditional compiler schedules instructions onto functional units, the SSCCS compiler partitions a graph onto a spatial substrate: it solves a graph-partitioning problem with wire-length minimization, not an instruction-scheduling problem. The compiler analyses the adjacency relations and memory layout semantics declared in the Scheme written in the open format(`.ss`) [*-@sec-appendix-openformat*] and produces a physical placement of Segments that maximises locality.
+The compiler operates on the structural graph of a Scheme. A conventional compiler schedules instructions onto functional units; the SSCCS compiler partitions a graph onto a spatial substrate and assigns each Segment a location that preserves declared adjacency where the target permits. The compiler reads the adjacency relations and the memory-layout declaration of a Scheme written in the open format (`.ss`) [*-@sec-appendix-openformat*] and produces a physical placement of Segments that maximizes locality.
 
-For example, if a Scheme defines a two-dimensional grid of Segments with nearest-neighbour adjacency, the compiler can lay out those Segments in memory in row-major or column-major order such that adjacent Segments occupy adjacent cache lines. This is analogous to data layout optimisations performed manually in high-performance computing, but here it is automated and guaranteed by the Scheme's specification.
+For example, if a Scheme defines a two-dimensional grid of Segments with nearest-neighbor adjacency, the declared layout maps neighboring Segments to adjacent addresses in the target storage, for instance adjacent cache lines when the target is cache-based. This automates the data-layout optimization that high-performance computing performs by hand, and the preservation of adjacency follows from the Scheme's relation set subject to the target's capability.
 
 ```{python}
 #| label: fig-compilation-process
@@ -970,7 +1030,7 @@ digraph Compilation_Process {
     node [shape=rect, style=rounded];
 
     Scheme [label="Scheme"];
-    Hardware [label="Hardware Layout"];
+    Target [label="Target layout and observation code"];
 
     subgraph cluster_compiler {
         label="Compiler";
@@ -988,7 +1048,7 @@ digraph Compilation_Process {
     }
 
     Scheme -> Parse;
-    CodeGen -> Hardware [label="emit layout & code"];
+    CodeGen -> Target [label="emit layout & code"];
 }
 """
 )
@@ -996,239 +1056,217 @@ digraph Compilation_Process {
 
 ### Compiler Pipeline
 
-The SSCCS compiler transforms a high-level schema into a hardware-specific layout through a deterministic pipeline.
+The compiler maps a Scheme and a target profile to a layout and observation code through the following pipeline.
 
-1. **Parsing and Validation**: The open‑format `.ss` file (see [*-@sec-appendix-openformat*]) is parsed into an intermediate representation (IR). The parser validates syntax and semantics, computes cryptographic identities (SchemeId, SegmentId), and produces a binary representation that preserves the topological structure.
-2. **Structural Analysis**: The compiler extracts adjacency and dependency relations. It identifies independent sub-graphs that can be observed concurrently.
-3. **Memory-Layout Resolution**: Using the Scheme's `MemoryLayout` specification, the compiler resolves the mapping from coordinate space to logical addresses. This stage produces a logical address map that preserves locality.
-4. **Hardware Mapping**: The logical address map is projected onto the target hardware's physical memory hierarchy. The compiler arranges Segments so that structurally adjacent Segments reside in physically proximate storage locations, such as the same cache line, adjacent memory banks, or custom address decoder regions. This strategy applies uniformly across conventional CPU/GPU targets and, where supported, emerging memory-centric architectures, but does not require any specific hardware capability.
-5. **Observation-Code Generation**: For each sub-graph, the compiler emits native code that implements the observation operator `Ω`.
+| Stage | Input | Output | Invariant |
+|---|---|---|---|
+| Parsing and validation | `.ss` source [*-@sec-appendix-openformat*] | validated intermediate representation (IR) and Segment identities | syntax and semantics valid; topological structure preserved |
+| Structural analysis | IR and relation set $R$ | partition into observation units | dependency strongly connected components (SCCs) and independent subgraphs identified |
+| Memory-layout resolution | coordinates and `MemoryLayout` | logical-address map | adjacency-preserving mapping |
+| Hardware mapping | logical map and target profile | physical placement | structurally adjacent Segments are proximate where the substrate permits |
+| Observation-code generation | observation units and profile | target observation code | deterministic for a Scheme and profile |
 
-The entire pipeline is deterministic and reproducible: given the same specification and target hardware profile, the compiler always produces the same layout and observation code.
+Let $\eta$ denote the target profile. The pipeline is a function of the Scheme and the profile,
+$$
+\mathrm{compile}(\Sigma, \eta) = (\mathrm{layout}, \mathrm{code}),
+$$
+so identical inputs produce identical outputs.
 
 ### Structural Analysis
 
-The second pipeline stage, **Structural Analysis**, extracts adjacency and dependency relations from the Scheme’s relation set $R$. The compiler performs a graph-theoretic analysis to identify **independent sub-graphs** that can be observed concurrently.
+The second pipeline stage extracts adjacency and dependency relations from the Scheme's relation set $R$. A graph-theoretic analysis identifies the sub-graphs that can be observed concurrently.
 
-Concretely, the compiler constructs a directed graph where vertices are Segments and edges are relations of type *Dependency*. **Strongly connected components (SCCs)** of this dependency graph are identified; each SCC forms a candidate for sequential observation because dependencies within a component create cyclic constraints. Sub-graphs with no edges between them are marked as **independent** and can be scheduled in parallel. Formally, the dependency graph is $G = (V, E_D)$ with $E_D \subseteq R_{\text{dep}}$; independent subgraphs satisfy $E_D(G_1, G_2) = \emptyset$, and the observation order is a topological order of the SCC condensation $G/\text{SCC}$. For relations
- of type *Adjacency* and *Hierarchy*, the compiler uses them to guide locality optimization in later stages, but they do not impose observation ordering.
+Let $G_D=(V,E_D)$ be the dependency graph of the Scheme, with $V$ the Segment set and
+$$
+E_D=\{(u,v)\mid (u,v,\mathrm{Dependency})\in R\}.
+$$
+Strongly connected components (SCCs) of $G_D$ form the observation units. Cyclic dependencies inside a component admit no topological order; how a unit evaluates its internal dependencies, by iteration to a fixed point or by a sequential schedule, is a realization decision. The condensation $D=G_D/\mathrm{SCC}$ is a directed acyclic graph. Units are independent when they are incomparable in $D$: with $\preceq_D$ the reachability order,
+$$
+u\parallel v \iff \neg(u\preceq_D v)\ \land\ \neg(v\preceq_D u),
+$$
+and the observation order is any topological order $\prec$ of $D$. Relations of type Adjacency and Hierarchy guide locality optimization in later stages; they impose no observation ordering.
 
-This analysis is purely structural and does not depend on runtime values, ensuring deterministic parallelism. The output of this stage is a partition of the Scheme into observation units, each with its own logical-address map and observation code.
+The analysis depends only on the structural relation set, so the partition is static and independent of runtime values. The output of this stage is a partition of the Scheme into observation units; each unit is carried through the remaining stages and receives its own logical-address map and observation code.
 
-### Hardware Topology Embedding
+### Memory-Layout Resolution
 
-#### Logical Address Virtualization Layer
+Structural placement rests on the memory-layout declaration of the Scheme. A memory-layout declaration (the Scheme's `MemoryLayout`) names a layout type and defines the mapping $L$ from coordinates to logical addresses; parameters required by the type are part of the declaration.
 
-The compiler's ability to eliminate data movement hinges on the `MemoryLayout` abstraction. A `MemoryLayout` consists of a `layout_type` (e.g., `RowMajor`, `SpaceFillingCurve`), a `mapping` function, and `metadata`.
+A logical address $\ell=L(c)$ is a pair: a space identifier and an offset within that space. It is an intermediate coordinate that the hardware mapper later translates to concrete physical locations.
 
-A logical address is an intermediate representation: a segment identifier and an offset within that segment's conceptual address space. It is not a physical address; rather, it serves as an intermediate coordinate that the hardware mapper later translates to concrete physical locations.
+For a two-dimensional grid with row-major layout, let $g$ be the space identifier and $w$ the width:
+$$
+f(x, y) = (g,\; y w + x).
+$$
+The mapping preserves row-wise adjacency: for a $3\times 3$ grid the logical addresses are $(0,0)\to 0$, $(1,0)\to 1$, $(2,0)\to 2$, $(0,1)\to 3$, and so on. A materialized address table is one realization; the mapping itself is a total function over the Scheme's coordinate set.
 
-Example: For a 2D grid with row-major layout:
-$$f(x, y) = (\text{grid\_id},\; y \cdot \text{width} + x)$$
+Other layout types are handled analogously. For a column-major layout the mapping becomes $f(x, y)=(g,\; x h + y)$ with height $h$; a space-filling curve such as Z-order combines the coordinate digits; hierarchical layouts apply a base layout recursively within each block, enabling multi-level locality; graph-based layouts order logical addresses by a graph traversal such as breadth-first search that respects the declared adjacency relations.
 
-The compiler evaluates this function for every coordinate in the Scheme, producing a complete logical-address map. This mapping preserves row-wise adjacency: for a $3\times 3$ grid, the logical addresses are $(0,0)\to0$, $(1,0)\to1$, $(2,0)\to2$, $(0,1)\to3$, etc.
+Each layout type is defined in the Scheme's `MemoryLayout` specification (see [*-@sec-appendix-memory-layout*]). The compiler resolves $L$ over the Scheme's coordinate set $\mathcal{C}(\Sigma)$ and passes the resulting logical-address map to the hardware-mapping stage.
 
-Other layout types are handled analogously. For a **column-major** layout the mapping becomes $f(x, y) = x \cdot \text{height} + y$; for a **space-filling curve** (e.g., Z-order) the compiler interleaves the bits of the coordinates. **Hierarchical** layouts recursively apply a base layout within each block, enabling multi-level locality. **Graph-based** layouts assign logical addresses according to a graph-traversal order (e.g., breadth-first search) that respects the adjacency relations declared in the Scheme.
+A layout declaration fixes both directions. The forward map $L$ and its inverse $L^{-1}$ derive from the same declaration, so the address computed for a coordinate and the coordinate recovered from an address stay consistent:
+$$
+L^{-1}(L(c)) = c \quad \text{for all } c\in\mathcal{C}(\Sigma).
+$$
+Where a layout declaration is carried into another substrate, agreement is checked against a recorded set of coordinates $Q$:
+$$
+\mathrm{decode}_B(\mathrm{encode}_A(c)) = c \quad \text{for all } c\in Q.
+$$
 
-Each layout type is defined in the Scheme’s `MemoryLayout` specification (see [*-@sec-appendix-memory-layout*]). The compiler evaluates the corresponding mapping function for every coordinate, producing a deterministic logical-address map that is then passed to the hardware-mapping stage.
+### Target-Hardware Mapping Strategies {#sec-target-hardware-mapping}
 
-A layout order is a declaration. The compiler derives both directions from it: the address it computes for a coordinate and the coordinate it recovers from an address are functions of the same declared order and sign. Stating the order again at each call site would let one direction drift, and a reader of the map would have no way to tell which direction moved. Where the declaration must cross into another substrate, as it does for an address-decoding fabric, agreement is checked against a recorded set of coordinates rather than assumed from a shared convention. The same discipline appears across domains in geometric algebra, where every value carries the orientation it must preserve, operations propagate it, and a reflection applies the sign its orientation requires [@hoogendoorn2026numga].
+The logical address space is a virtualization layer: the same Scheme can be embedded in different hardware substrates while preserving structural adjacency where the substrate permits. The mapping adapts to the substrate's memory hierarchy and parallelism; the table lists the mechanism and its condition.
 
-#### Target-Hardware Mapping Strategies {#sec-target-hardware-mapping}
+| Substrate | Mapping mechanism | Condition |
+|---|---|---|
+| Cache-based CPU | cache-line-aligned blocks | local observation fits the fetch granularity |
+| Reconfigurable fabric | hardwired address-decoder map | observation becomes combinatorial propagation |
+| High-bandwidth memory | distribution across independent channels | channels overlap accesses |
+| Non-volatile memory | storage medium hosting the coordinate space directly | the medium exposes the coordinate space without an intervening address translation |
+| Processing-in-memory | observation unit offloaded to memory-side compute | observation executes near the memory bank |
 
-The logical address space acts as a virtualization layer, decoupling structural description from physical implementation. The same Scheme can be embedded into vastly different hardware substrates while preserving the core principle: structurally adjacent Segments reside in physically proximate storage locations.
-
-Rather than prescribing a fixed hardware target, the compiler adapts the logical-address map to the memory hierarchy and parallelism available on the underlying substrate. On cache-based CPUs, the compiler groups adjacent Segments into cache-line-aligned blocks, ensuring that a single fetch retrieves all data needed for a local observation. For architectures with explicit spatial parallelism (e.g., reconfigurable fabrics), the mapping can be hardwired into address-decode logic, turning observation into a combinatorial propagation. High-bandwidth memory systems allow Segments to be distributed across independent channels, overlapping accesses to maximize throughput. Emerging non-volatile memories can be treated as a static coordinate manifold, enabling direct structural projection without address translation.
-
-Where hardware capabilities allow (e.g., processing-in-memory or other memory-centric computing), the compiler may offload entire observation units to the memory substrate, translating the logical map into device-specific commands that perform observation without moving data. Crucially, even on conventional von Neumann hardware, SSCCS **overlays a structural interpretation**: the compiler translates logical addresses into standard load/store operations, but the overall computation remains free of data movement because all necessary data is already resident where observation occurs. A detailed discussion of hardware profile variants and mapping strategies is provided in [*-@sec-appendix-hardware-profile*].
+Where the substrate supports it, as in processing-in-memory or other memory-centric computing, the compiler may offload an observation unit to the memory substrate and lower the logical map to the substrate's observation operations. On conventional von Neumann hardware, SSCCS overlays the same structural interpretation on the existing load/store interface: each Segment stays at its coordinate, and observation resolves constraints and projections at those coordinates. The model performs no inter-segment gathering; substrate-internal transfers, such as load/store within the target, are outside the model.
 
 ### Observation-Code Generation {#sec-observation-code-gen}
 
-The fifth pipeline stage emits executable code that implements the observation operator $\Omega$ for each independent sub-graph identified during structural analysis. The form of the generated code adapts to the target hardware’s capabilities:
+The fifth pipeline stage emits executable code that implements the observation operator $\Omega$ for each observation unit identified during structural analysis. The constraint predicate $C(s)$ selects admissible Segments, and the projector $\pi$ produces the projection.
 
-- **Conventional CPUs**: The compiler emits SIMD loops that iterate over the logical-address ranges produced by the layout stage. Each iteration evaluates the projector $\pi$ for a Segment and accumulates the result into a projection buffer. The loops are automatically vectorised and unrolled according to the hardware’s SIMD width.
+On a conventional CPU the artifact is a loop over the unit's admissible coordinates; on a reconfigurable fabric it is a resolution network with the address mapping fixed in the wiring; in a processing-in-memory target it is an operation issued to the memory controller. The artifact is fixed by the Scheme and the target profile, so it can be verified ahead of time. How the artifact is emitted, lowered, or scheduled belongs to the realization.
 
-- **Reconfigurable fabrics**: For architectures that support spatial computation, the compiler can generate a netlist that hardwires the address mapping into the interconnect fabric. The observation operator becomes a combinatorial propagation, eliminating fetch-execute overhead.
-
-- **Processing-in-memory substrates**: Where memory-centric compute units are available, the compiler produces a sequence of its commands that are sent directly to the memory controller. Each command triggers an observation within a memory bank, removing data movement between memory and processing unit.
-
-The generated code is deterministic and reproducible: given the same Scheme and hardware profile, the compiler emits identical observation code every time. This property enables ahead-of-time verification and eliminates runtime compilation overhead. A detailed methodology for observation-code generation is provided in [*-@sec-appendix-observation-code-gen*].
+Worked examples of the pipeline appear in [*-@sec-appendix-vector*] (vector addition), [*-@sec-appendix-tensor*] (N-dimensional tensors), and [*-@sec-appendix-graph*] (graph processing).
 
 ### System Stack and Runtime
 
-SSCCS inserts a runtime layer between application and hardware that translates observation requests into hardware-specific memory mappings.
+A runtime layer mediates between an application and the substrate: it accepts an observation request, evaluates the Field's constraints, applies the projector, records the observation, and dispatches to the target. The diagram shows the roles of the model; their decomposition into modules belongs to the realization.
 
 ```{python}
 #| label: fig-system-stack
-#| fig-cap: "SSCCS system stack"
+#| fig-cap: "SSCCS runtime roles and their interaction"
 dot("""
 digraph SystemStack {
     rankdir=TB;
     node [shape=rect, style=rounded];
 
-    // Application Layer
     App [label="Application"];
 
-    // Runtime Layer
     subgraph cluster_runtime {
-        label="SSCCS Runtime (Observation Manager)";
+        label="Runtime";
         style=rounded;
-        Runtime [label="Runtime Core"];
-        LayoutCache [label="Layout Cache\n(pre-computed)", style=dashed];
-        FieldVersion [label="Field Version\n& Staleness"];
-        TriggerMonitor [label="Trigger\nMonitor"];
-        ConstraintGate [label="Constraint Gate\n(C(s) evaluation)"];
-        Projector [label="Projector\n(Ω)"];
-        ObservationLog [label="Observation Log\n(append-only, replayable)", style=dashed];
+        Req [label="Observation request"];
+        Gate [label="Constraint gate C(s)"];
+        Proj [label="Projector π"];
+        Log [label="Observation log (append-only)"];
     }
 
-    // Hardware Abstraction Layer
-    subgraph cluster_hal {
-        label="Hardware Abstraction Layer (HAL)";
-        style=dashed;
-        HAL [label="Target-Agnostic\nExecution Interface"];
-    }
-
-    // Hardware Layer
-    CPU [label="CPU / ISA"];
-    RAM [label="RAM / Cache"];
-    Accelerator [label="Memory-Side Compute\n(optional)"];
-
-    // Compiler (separate phase)
     subgraph cluster_compiler {
-        label="Compiler (Build Time)";
+        label="Compiler (build time)";
         style=dashed;
-        Compiler [label="SSCCS Compiler\n(Structural Mapping)", shape=rect];
+        Compiler [label="Structural mapping"];
+        Artifact [label="Resolved layout and observation code", style=dashed];
+        Compiler -> Artifact [label="emit", style=dashed];
     }
 
-    // Application to Runtime
-    App -> Runtime [label="observe(scheme, field)"];
+    subgraph cluster_hal {
+        label="Target interface";
+        style=dashed;
+        HAL [label="Execution interface"];
+    }
 
-    // Runtime internal
-    Runtime -> LayoutCache [label="load layout", style=dashed];
-    Runtime -> TriggerMonitor [label="monitor", style=dashed];
-    TriggerMonitor -> FieldVersion [label="update", style=dashed];
-    FieldVersion -> LayoutCache [label="invalidate", style=dashed];
-    Runtime -> ConstraintGate [label="evaluate C(s)"];
-    ConstraintGate -> Projector [label="admissible set"];
-    FieldVersion -> Projector [label="version check", style=dashed];
-    Runtime -> ObservationLog [label="record observation", style=dashed];
-    Projector -> ObservationLog [label="record projection", style=dashed];
+    CPU [label="CPU / ISA"];
+    Acc [label="Memory-side compute (optional)"];
+    Mem [label="Storage / memory"];
 
-    // Runtime to HAL
-    Projector -> HAL [label="observation\nmicro-ops"];
-
-    // HAL to Hardware
+    App -> Req [label="observe(Σ, F)"];
+    Req -> Gate [label="evaluate constraints"];
+    Gate -> Proj [label="admissible set"];
+    Req -> Log [label="record observation", style=dashed];
+    Proj -> Log [label="record projection", style=dashed];
+    Proj -> HAL [label="observation operations"];
+    Artifact -> Gate [label="constraint code", style=dashed];
+    Artifact -> Proj [label="projector code", style=dashed];
     HAL -> CPU [label="dispatch"];
-    HAL -> Accelerator [label="dispatch"];
-
-    // Hardware memory access
-    CPU -> RAM [label="load/store\n(minimal)"];
-    Accelerator -> RAM [label="direct\naccess"];
-
-    // Compiler output
-    Compiler -> LayoutCache [label="emit layout", style=dashed];
-    Compiler -> ConstraintGate [label="emit gates", style=dashed];
-    Compiler -> Projector [label="emit observation code", style=dashed];
-
-    // Compiler reads hardware profiles
-    Compiler -> HAL [label="target profile", style=dashed];
+    HAL -> Acc [label="dispatch"];
+    CPU -> Mem [label="substrate-internal access"];
+    Acc -> Mem [label="substrate-internal access"];
 }
 """)
-
 ```
 
-Upon receiving an `observe(scheme, field)` call, the runtime loads the pre-computed memory layout from the layout cache, evaluates the constraint gates of the Field, invokes the projector, records the observation in the append-only log, and returns the resulting projection. The projector translates the logical addresses produced by the compiler into hardware-specific memory accesses, using dedicated observation instructions when available. This decouples the structural mapping (done at compile time) from the dynamic observation (done at runtime), enabling portable performance across heterogeneous hardware.
+The runtime decouples compile-time structural mapping from run-time observation. The interaction is shown below in call order.
 
-#### Future Hardware Considerations
+```{python}
+#| label: fig-runtime-sequence
+#| fig-cap: "Runtime interaction for observe(Σ, F), in call order."
+dot("""
+digraph RuntimeSequence {
+    rankdir=LR;
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
 
-While SSCCS can be implemented in software, its long-term hardware trajectory, a dedicated silicon compiler [@ssccs2026sc], produces a static constraint-resolution fabric with no program counter, no instruction fetch unit, and no data cache. The compiler partitions segments, routes constraint signals, and generates projection paths directly from scheme descriptions.
+    App [label="Application", fillcolor="#e8ecf8"];
+    Runtime [label="Runtime", fillcolor="#d8f0e0"];
+    Gate [label="Constraint gate C(s)", fillcolor="#fff3cd"];
+    Proj [label="Projector π", fillcolor="#fff3cd"];
+    Log [label="Observation log", fillcolor="#f7f3e8"];
 
-The OpenHW CORE-V MCU [@openhw2025cvmcu] and its eXtension Interface (XIF) [@openhw2025xif] enable prototyping of observation primitives as tightly coupled coprocessor extensions, supported by eFPGA fabrics [@quicklogic2024] and formal verification tools [@smith2025]. Radiation-hardened RISC-V implementations and ESA's TRISTAN roadmap [@tristan2025] demonstrate the shift toward deterministic, mixed-criticality processors, with recent advances in fault-tolerant decoding [@ghosh2025], dynamic lockstep [@simoes2024], and radiation-hardening efficacy [@elash2025efficacy; @walsemann2023radiation] illustrating ecosystem readiness. PIM reduces data-movement distance by placing compute near memory. SSCCS eliminates data movement as a concept: data remains stationary at its scheme coordinate, and computation consists only of constraint resolution across the topology.
+    App -> Runtime [label="1 observe(Σ, F)"];
+    Runtime -> Gate [label="2 evaluate C(s)"];
+    Gate -> Proj [label="3 admissible set"];
+    Runtime -> Log [label="4 record observation", style=dashed];
+    Proj -> Log [label="5 record projection", style=dashed];
+    Proj -> App [label="6 return P", style=dashed];
+}
+""")
+```
 
-### Implementation Cases
+### Future Hardware Considerations
 
-The appendix examples below show how the compiler pipeline translates high-level specifications into hardware-specific layouts.
+SSCCS admits a software realization and a hardware trajectory. A dedicated silicon compiler [@ssccs2026sc] targets a static constraint-resolution fabric: the compiler partitions Segments, routes constraint signals, and generates projection paths directly from Scheme descriptions, so the fabric needs no program counter, instruction fetch unit, or data cache.
 
-- **Vector Addition Example**: A concrete walkthrough of vector addition in SSCCS. [*-@sec-appendix-vector*]
-- **Scaling to N-Dimensional Tensors**: Extension of principles to higher-dimensional structures. [*-@sec-appendix-tensor*]
-- **Complex Graph Processing**: Application of graph algorithms. [*-@sec-appendix-graph*]
+The OpenHW CORE-V MCU [@openhw2025cvmcu] and its eXtension Interface (XIF) [@openhw2025xif] enable prototyping of observation primitives as tightly coupled coprocessor extensions, supported by eFPGA fabrics [@quicklogic2024] and formal verification tools [@smith2025]. Radiation-hardened RISC-V implementations and ESA's TRISTAN roadmap [@tristan2025] demonstrate the shift toward deterministic, mixed-criticality processors, with recent advances in fault-tolerant decoding [@ghosh2025], dynamic lockstep [@simoes2024], and radiation-hardening efficacy [@elash2025efficacy; @walsemann2023radiation]. Processing-in-memory reduces data-movement distance by placing compute near memory. SSCCS treats data movement as a compile-time placement property: data remains at its Scheme coordinate, and the model's computation is constraint resolution across the topology.
 
 ## Theoretical Performance & Scalability
 
-SSCCS changes the asymptotic complexity profile compared to procedural models.
+Cost claims in this section are asymptotic expectations under stated assumptions, not measurements. Let $N$ be the number of data units, $D$ the size of a unit, $k\ge 1$ the number of parallel observation units, $d$ the dependency depth of the Scheme, $\delta$ the per-hop propagation delay of a substrate, and $\lvert P\rvert$ the output projection size.
 
 ### Architectural Expectations of Time-Space Complexity
 
-Traditional procedural models are constrained by the linear relationship between data volume ($N$) and execution cycles. SSCCS decouples this relationship by utilizing the concurrent propagation of a Field across a pre-defined Topology.
-
-```{python}
-#| label: fig-complexity
-#| fig-cap: "Asymptotic Complexity: Procedural vs. SSCCS Structural Observation"
-import matplotlib.pyplot as plt
-import numpy as np
-
-N = np.geomspace(1, 1024, 100)
-latency_procedural = N * 1.2 + 5
-latency_ssccs = np.log2(N) + 2
-movement_procedural = N**1.15
-movement_ssccs = np.ones_like(N) * 10 + (N * 0.1)
-
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
-ax1.plot(N, latency_procedural, color='gray', linestyle='--', label=r'Procedural: $O(N)$')
-ax1.plot(N, latency_ssccs, color='gray', linewidth=2, label=r'SSCCS: $O(\log N)$')
-ax1.set_xscale('log')
-ax1.set_yscale('log')
-ax1.set_title('Execution Latency (Time)', fontweight='bold')
-ax1.set_xlabel(r'Scale of Data ($N$)')
-ax1.set_ylabel('Cycles (Log Scale)')
-ax1.legend()
-
-ax2.plot(N, movement_procedural, color='gray', linestyle='--', label=r'Procedural: $O(N \cdot D)$')
-ax2.plot(N, movement_ssccs, color='black', linewidth=2, label=r'SSCCS: $O(Projection)$')
-ax2.set_xscale('log')
-ax2.set_yscale('log')
-ax2.set_title('Data Movement (Energy/Space)', fontweight='bold')
-ax2.set_xlabel(r'Scale of Data ($N$)')
-ax2.set_ylabel('Transfer Volume (Log Scale)')
-ax2.legend()
-
-plt.tight_layout()
-plt.show()
-```
+| Quantity | Procedural baseline | SSCCS structural observation | Condition |
+|---|---|---|---|
+| Dispatch | $\Theta(N)$ or $\Theta(N/k)$ | no instruction stream; structural resolution | observation is compiled to the target |
+| Latency | $\Theta(N)$ or $\Theta(N/k)+\text{sync}$ | $O(d)$ indexed accesses at fixed depth; $O(\operatorname{diam}(G)\delta)$ under propagation | direct-addressed unit; or dependency graph $G$ propagation model |
+| Logical data movement | $\Theta(N D)$ | $O(\lvert P\rvert)$ | Segments stationary; substrate-internal accesses excluded |
+| Parallelism | explicit | width of the independent observation partition | observation units are independent components of the dependency graph |
 
 #### Temporal Complexity (Latency)
 
-In a von Neumann environment, latency scales at $O(N)$ or $O(N/k)$ due to instruction dispatch and synchronization.
-
-- **SSCCS Latency**: Defined by the physical propagation delay of the Field across the Scheme. The observation of the result theoretically approaches near-$O(1)$ in emerging hardware paradigms (e.g. Processing-In-Memory (PIM)).
+Under $k$-way parallel dispatch, the procedural latency is $O(N)$ or $O(N/k)$. For SSCCS, let $G=(V,E)$ be the dependency graph of a Scheme. A topological observation order has length at most $|V|$; at fixed depth $d$ a direct-addressed unit performs one indexed access per level, giving $O(d)$ accesses. Under a physical propagation model, latency is bounded by the critical path of $G$: $O(\operatorname{diam}(G)\cdot \delta)$ plus the fan-in term of the observation unit. These are conditional models, not timing guarantees.
 
 #### Data Movement Complexity (Spatial/Energy Cost)
 
-The primary energy sink in modern computing is the movement of operands from memory to logic units.
-
-- **Procedural Cost**: $O(N \cdot D)$.
-- **SSCCS Cost (Logic-at-Rest)**: $O(Projection)$. Since the input Segments remain stationary, the energy expenditure is strictly limited to the transmission of the resulting Projection.
+The procedural movement cost is $M_{\mathrm{proc}}=O(N D)$. Under stationary Segments the inputs are not relocated, so the logical movement cost is the emitted projection, $M_{\mathrm{SSCCS}}=O(\lvert P\rvert)$. This count concerns logical transmission; substrate-internal reads and cache behavior are outside the model.
 
 ### Comparative Complexity Matrix
 
-| Metric | Sequential | Parallel (SIMD/GPU) | SSCCS (Structural) |
+| Metric | Sequential | Parallel ($k$ workers) | SSCCS (structural) |
 | --- | --- | --- | --- |
-| Instruction Overhead | High ($O(N)$) | Moderate ($O(N/k)$) | Minimal (Field-based) |
-| Data Locality | Managed (Cache) | Explicit (SRAM/Tiling) | Intrinsic (Scheme-defined) |
-| Execution Latency | $O(N)$ | $O(N/k) + \text{sync}$ | $O(\log N)$ or $O(1)$ |
-| Data Movement | $O(N)$ | $O(N)$ | $O(\text{Output Only})$ |
-| Scalability Limit | Amdahl's Law | Memory Bandwidth | Physical Propagation Delay |
+| Instruction Overhead | $\Theta(N)$ | $\Theta(N/k)$ | no instruction stream; constraint evaluation |
+| Data Movement | $\Theta(N D)$ | $\Theta(N D)$ | $O(\lvert P\rvert)$ logical output |
+| Execution Latency | $\Theta(N)$ | $\Theta(N/k)+\text{sync}$ | $O(d)$ indexed accesses or $O(\operatorname{diam}(G)\delta)$ propagation |
+| Scalability Limit | Amdahl's law | memory bandwidth | critical path of $G$ and substrate fan-in |
 
-An observation, however structured, must execute on a physical substrate. The compiler's layout decisions carry a bandwidth-compute balance constraint: for any observation unit, the product of its compute footprint and the required data rate must not exceed what the target substrate can supply per cycle. Formally, for every observation unit $u$: $\kappa(u) \cdot \rho(u) \leq \beta$, where $\kappa(u)$ is the compute footprint, $\rho(u)$ the required data rate, and $\beta$ the substrate's per-cycle bandwidth-compute product.
- When this condition is unmet, the observation stalls regardless of structural independence. The `MemoryLayout` abstraction is therefore a constraint-satisfaction problem, and its solution determines whether an observation is executable on a given hardware profile. Empirical analyses of this balance condition in conventional vector architectures are referenced in [*-@sec-appendix-empirical-validation*].
+An observation, however structured, must execute on a physical substrate. The compiler's layout decisions carry a bandwidth-compute balance constraint: for every observation unit $u$, the product of its compute footprint and its required data rate cannot exceed the substrate supply per cycle,
+$$
+\kappa(u)\cdot \rho(u)\le \beta,
+$$
+where $\kappa(u)$ is the compute footprint, $\rho(u)$ the required data rate, and $\beta$ the substrate's per-cycle bandwidth-compute product. When the condition is unmet, the observation stalls regardless of structural independence. The `MemoryLayout` choice is therefore a constraint-satisfaction problem whose solution determines whether an observation is executable on a given hardware profile. Empirical analyses of this balance condition in conventional vector architectures are referenced in [*-@sec-appendix-empirical-validation*].
 
 ### Scalability in High-Dimensional AI Workloads
 
-As demonstrated in the emergence of State-Space Models (SSMs) [@gu2023mamba] and manifold-constrained learning [@deepseek2025manifold], the ability to process high-dimensional representations without exhaustive data shuffling is critical.
+As demonstrated in State-Space Models (SSMs) [@gu2023mamba] and manifold-constrained learning [@deepseek2025manifold], processing high-dimensional representations without exhaustive data shuffling is critical.
 
-1. **Stationary Topology**: By fixing the Segments in a k-dimensional `MemoryLayout`, SSCCS allows the hardware to perform "Observation" as a near-instantaneous mapping.
-2. **Implicit Parallelism**: Unlike threads or warps that require explicit management, SSCCS parallelism is implicit: it is a property of the structure itself.
+1. Stationary topology: fixing Segments in a multidimensional `MemoryLayout` turns observation into the map $P=\Omega(\Sigma,F)$; its cost depends on the layout and $\lvert P\rvert$, not on moving inputs.
+2. Implicit parallelism: independent subgraphs of the dependency graph are observation units; the available parallelism is the width of that partition, bounded by the substrate's propagation and fan-in constraints.
 
 ## Related Work
 
@@ -1244,7 +1282,7 @@ Functional languages enforce immutability and referential transparency, enabling
 
 ### Processing-in-Memory (PIM)
 
-PIM architectures place compute units near or inside memory banks, reducing data movement between processor and memory. This directly addresses the von Neumann bottleneck that motivates SSCCS [*-@sec-appendix-integration-existing-toolchains*; @eyeriss2016; @ieee2023performancewalls; @ieee2025]. Both minimise data movement. PIM moves compute to data. SSCCS keeps data stationary and observes structure. PIM is a hardware optimisation within the von Neumann paradigm. It still executes instructions, still moves addresses, and still requires synchronisation. SSCCS eliminates the paradigm itself: no instruction fetch, no address decode, no data movement.
+PIM architectures place compute units near or inside memory banks, reducing data movement between processor and memory. This directly addresses the von Neumann bottleneck that motivates SSCCS [@eyeriss2016; @ieee2023performancewalls; @ieee2025]. Both minimise data movement. PIM moves compute to data. SSCCS keeps data stationary and observes structure. PIM is a hardware optimisation within the von Neumann paradigm. It still executes instructions, still moves addresses, and still requires synchronisation. SSCCS eliminates the paradigm itself: no instruction fetch, no address decode, no data movement.
 
 ### RISC‑V Vector Extension (RVV)
 
@@ -1272,7 +1310,7 @@ Recent AI research demonstrates the growing relevance of structural constraints.
 
 ### Concurrent Implementation Case: DeepSeek Spatiotemporal Composability
 
-A concurrent implementation case. The DeepSeek paper on spatiotemporal composability [@shi2026spatiotemporal] (August 2026) formalizes dynamic software composition through revertible effects and reactive coeffects, six months after the SSCCS model of February 2026. It was developed independently. Its reference list contains no SSCCS work, and the parallel is convergent evolution from shared ancestors. Five structural patterns coincide with the model: explicit admissibility predicates, change classification, version-based staleness, algebraic composition, and commutation as the concurrency condition. The surface vocabulary carries different meanings, and the underlying definitions of computation differ. SSCCS defines computation as revelation. The case defines it as the mutation of a shared context with rollback machinery. The case is examined in the appendix [*-@sec-appendix-deepseek-comparison*].
+A concurrent implementation case. The DeepSeek paper on spatiotemporal composability [@shi2026spatiotemporal] (August 2026) formalizes dynamic software composition through revertible effects and reactive coeffects, six months after the SSCCS model of February 2026. It was developed independently. Its reference list contains no SSCCS work, and the parallel is convergent evolution from shared ancestors. Five structural patterns coincide with the model: explicit admissibility predicates, change classification, version-based staleness, algebraic composition, and commutation as the concurrency condition. The surface vocabulary carries different meanings, and the underlying definitions of computation differ. SSCCS defines computation as revelation. The case defines it as the mutation of a shared context with rollback machinery.
 
 ### Recent Ecosystem Developments
 
@@ -1292,13 +1330,13 @@ Recent ecosystem developments in open-hardware space computing further contextua
 | CXL | Cache-coherent memory sharing | Existing instruction-based model | Inherits substrate indexing | Medium |
 | Hyperdimensional / VSA [@kanerva2009hyperdimensional] | Vectors bound and superposed | Algebraic binding and superposition | Similarity search over the space | Approximate (noise-tolerant) |
 | FPGA Overlays | Configuration bitstream loaded; data flows through fabric | Spatial, reconfigurable | Deterministic memory map | Medium (netlist analysable) |
-| SSCCS | Segments stationary; only Projection transmitted | Structural Observation | **No indexing, coordinate is address** | High (deterministic by definition) |
+| SSCCS | Segments stationary; only Projection transmitted | Structural Observation | No indexing, coordinate is address | High (deterministic by definition) |
 
 These references contextualize SSCCS within the broader intellectual landscape. In each domain, the shift from execution to observation is expected to offer advantages that incremental optimization cannot provide. While SSCCS shares surface-level principles with many prior innovations, its integration of stationary data, coordinate-based addressing, and structural observation creates a distinct architectural category.
 
 ## Development Roadmap and milestones
 
-The development roadmap [*-@sec-appendix-roadmap*] follows a three-phase progression, beginning with Rust‑based software emulation (drawing on established bare‑metal Rust practices [@rustembeddedbook; @comprehensiverust]) and proof‑of‑concept implementations [*-@sec-appendix-poc-notes*], and culminating in native observation‑centric hardware. A dual-layer compiler architecture bridges the transition from existing von Neumann systems, enabling incremental migration. This strategy prioritizes empirical validation in high-performance domains, demonstrating energy efficiency and deterministic execution through structural observation. For details, refer to the appendices tagged above.
+The development roadmap [*-@sec-appendix-roadmap*] follows a three-phase progression, beginning with software emulation and proof‑of‑concept implementations [*-@sec-appendix-poc-notes*], and culminating in native observation‑centric hardware. A dual-layer compiler architecture bridges the transition from existing von Neumann systems, enabling incremental migration. This strategy prioritizes empirical validation in high-performance domains, demonstrating energy efficiency and deterministic execution through structural observation. For details, refer to the appendices tagged above.
 
 ## Conclusion and Future Work
 
@@ -1365,14 +1403,14 @@ digraph Implementation_Roadmap {
 
 #### Phase 1: Software Emulation (Proof of Concept)
 
-- Rust reference implementation organized as three paths: the host simulation workspace (7 crates, with the eleven constitutional concepts carried as one binary each in a single crate), the bare-metal RISC-V integration crate, and a standalone criterion benchmark suite.
+- A software reference realization and a reproducible validation suite test the core concepts.
 - Deterministic reproducibility is confirmed across four channels whose construction and gates differ, enumerated with the fabric measurements in [*-@sec-validation-substrates*]: twenty-three golden anchors join the Rust fallback, the RISC-V assembly, and the SystemVerilog, and the independent ExaVerif engine derives its fixtures from the same file. The same SystemVerilog is carried past simulation: the carrier answers the anchors on a part, and the constraint and projection units are placed and routed as a physical block [*-@sec-appendix-poc-silicon*]. The inverse-validation exercise described in the Introduction further demonstrates the model's applicability to conventional RISC-V silicon [@ev2026exaverif].
-- The benchmark suite covers three kernels (vector addition, 2D convolution, graph BFS), each expressed as a Rust baseline and an SSCCS formulation; it records emulation overhead on existing hardware as validation evidence. Ongoing work measures determinism, implicit parallelism, and data movement reduction on larger benchmarks.
+- The validation suite covers vector addition, 2D convolution, graph BFS, and cross-channel agreement; ongoing work extends the measurements to larger workloads.
 
 #### Phase 2: Hardware Acceleration (Transitional)
 
 - Extend the fabric realization from an anchor set to a whole Scheme.
-- Utilize PIM architectures as transitional substrate (UPMEM, Samsung FIM).
+- Utilize PIM architectures as transitional substrate.
 - Develop compiler targeting CPUs (via SIMD) and FPGA/PIM.
 - Begin formal verification.
 
@@ -1386,13 +1424,13 @@ digraph Implementation_Roadmap {
 
 The SSCCS compiler serves a dual purpose:
 
-1. **Adaptive Embedding (Phase 1-2):** Translate Schemes into von Neumann-compatible
+1. Adaptive Embedding (Phase 1-2): Translate Schemes into von Neumann-compatible
    code (load/store, SIMD) or PIM primitives, accepting abstraction overhead.
 
    *Example:* A climate model grid can be compiled to standard C + OpenMP today,
    while retaining the same format specification for future hardware.
 
-2. **Direct Instantiation (Phase 3):** Map Schemes directly to observation-centric
+2. Direct Instantiation (Phase 3): Map Schemes directly to observation-centric
    hardware primitives, eliminating compatibility layers.
 
    *Example:* The same scheme grid can later be synthesized directly onto a
@@ -1402,66 +1440,17 @@ This dual capability enables gradual migration without requiring a "flag day"
 switchover. Organizations can adopt SSCCS incrementally, deploying on existing
 infrastructure while preparing for native hardware.
 
-## PoC Implementation Notes {#sec-appendix-poc-notes}
+## Reference Realization and Hardware Evidence {#sec-appendix-poc-notes}
 
-The SSCCS Proof of Concept (PoC) is the Rust-based reference implementation of the core ontological layers defined in this specification. It corresponds to Phase 1 (software emulation) of the development roadmap and is organized as three paths: the standard host simulation workspace, the bare-metal RISC-V integration crate, and a standalone benchmark suite. This appendix documents implementation details that complement the open-format specification [*-@sec-appendix-openformat*].
-
-### Why Rust
-
-Rust was chosen for the reference implementation. Its properties align with the SSCCS model: immutability by default, zero-cost abstractions, concurrency without data races, strong type system for structural invariants, and fine-grained control over memory layout [@rustembeddedbook; @comprehensiverust].
-
-### Core Types
-
-#### Segment
-
-A `Segment` is an immutable coordinate point in a multi‑dimensional possibility space. Its identity is a BLAKE3 cryptographic hash derived from its coordinates, guaranteeing uniqueness and verifiability.
-
-```rust
-pub struct Segment {
-    coordinates: SpaceCoordinates,
-    id: SegmentId,
-}
-```
-
-### Scheme Abstraction Layer
-
-The Scheme abstraction captures the static topological blueprint of a computation. It consists of:
-
-- **Axes:** dimensional definitions (`Discrete`, `Continuous`, `Cyclic`, `Categorical`, `Relational`, `WithUnit`).
-- **Structural Relations:** adjacency, hierarchy, dependency, equivalence, and custom predicates.
-- **Memory‑Layout:** mapping from coordinate space to logical addresses (`Linear`, `RowMajor`, `ColumnMajor`, `SpaceFillingCurve`, `Hierarchical`, `Graph‑Based`, `Custom`).
-- **Observation Rules:** resolution strategies, triggers, priority, and context.
-
-The layer provides ready‑to‑use templates (`Grid2DTemplate`, `IntegerLineTemplate`, `GraphTemplate`) that combine these elements into common topological patterns.
-
-#### Field
-
-A `Field` holds dynamic constraints (`ConstraintSet`) and a `TransitionMatrix` that encodes weighted directed‑graph relationships between Segments. The constraints determine which Segments are admissible; the transition matrix influences how observation propagates across the topology.
-
-#### Projector Trait
-
-The `Projector` trait defines the semantic interpretation of a Segment–Field pair, producing a projection (the observable “value”). It also optionally specifies possible next coordinates, enabling adjacency to be defined through the projector itself.
-
-```rust
-pub trait Projector {
-    type Output;
-    fn project(&self, field: &Field, segment: &Segment) -> Option<Self::Output>;
-    fn possible_next_coordinates(
-      &self,
-      coords: &SpaceCoordinates
-    ) -> Vec<SpaceCoordinates> { vec![] }
-}
-```
-
-Three example projectors are:
-
-- **`IntegerProjector`:** extracts a coordinate along a given axis.
-- **`ArithmeticProjector`:** defines adjacency through arithmetic operations (`+1`, `-1`, `*2`, `/2`).
-- **`ParityProjector`:** classifies coordinates as `"even"` or `"odd"` strings.
+A proof-of-concept reference realization exists for the core ontological layers defined in this specification. Its implementation is not part of this document; the material below records the validation channels and the hardware evidence used to test the model. The open-format specification is in [*-@sec-appendix-openformat*].
 
 ### Validation Substrates {#sec-validation-substrates}
 
-The pipeline is implemented four ways, and the claim is that they agree. Each channel is built by different means and checked by a different gate, so agreement is evidence about the model rather than about one implementation.
+Let $D$ be the checked input domain and $\mathrm{out}_c(x)$ the result of channel $c$ on $x\in D$. The channels agree when
+$$
+\forall x\in D:\ \mathrm{out}_c(x)=\mathrm{out}_{\mathrm{ref}}(x)
+$$
+for every channel $c$, with the checker named in the table. Each channel is built independently, so agreement is evidence about the model rather than about one implementation.
 
 | Channel | What it is | Checked by |
 |---|---|---|
@@ -1470,7 +1459,7 @@ The pipeline is implemented four ways, and the claim is that they agree. Each ch
 | SystemVerilog | eighteen modules: constraints, projectors, composition, and the CORE-V XIF coprocessor | Verilator testbenches, elaboration, and synthesis |
 | ExaVerif | an independent classifier with its own constraint engine | fixtures generated from the same anchors [@ev2026exaverif] |
 
-Twenty-three golden anchors are the ledger. The assembly is the source, the SystemVerilog header carries the same constants, the Rust fallback asserts the same expectations, and a script in the verification engine's repository derives its fixtures from the same file, so no channel restates another. Four anchors place a negative coordinate against negative bounds, which makes the signed order of the coordinate space a property the run checks rather than a convention the code assumes.
+Let $A=\{a_1,\dots,a_{23}\}$ be the golden-anchor set. Each channel must satisfy $\mathrm{out}_c(a_i)=\mathrm{out}_{\mathrm{ref}}(a_i)$ for every $i$. The assembly is the source, the SystemVerilog header carries the same constants, the Rust fallback asserts the same expectations, and a script in the verification engine's repository derives its fixtures from the same file, so no channel restates another. Four anchors place a negative coordinate against negative bounds, which makes the signed order of the coordinate space a property the run checks rather than a convention the code assumes.
 
 ```{python}
 #| label: fig-validation-ledger
@@ -1524,11 +1513,10 @@ The decoded design has no table of points. The sweep is the address space, an em
 
 The comparison settles the cost of the two encodings. At this size a multiplier and a 64-bit accumulator cost more than a five line ROM, so the decoded design spends more logic than either anchored reader, 157 against 145 and 139, and closes lowest at 66.27 MHz. The inquiry build is larger still at 313, because it carries the decode for all four kinds rather than the ones the scenario names. The crossover at which arithmetic becomes the cheaper encoding of a map is therefore something the method measures rather than assumes.
 
-The host also writes data. The workspace emits the Scheme as an assembly `.rodata` section (`SCHEME_SEG_COUNT`, `SCHEME_COORDS`, `SCHEME_ADDRESSES`, `GOLDEN_*`) and generates branchless constraint gates with no conditional branch. The bare-metal crate consumes both through `observe_scheme`, a batch observation over the emitted tables.
 
 ### The Coprocessor as a Physical Block {#sec-appendix-poc-silicon}
 
-The carrier answers the anchors on a part. It is not the only place the SystemVerilog becomes silicon. The same units and coprocessor are synthesized to SkyWater 130 nm high-density cells and placed and routed by the OpenROAD flow, under the same open toolchain that carries the Tagma decoder to layout in [*-@sec-appendix-tagma-hardware*]. Two results matter for the model, and neither is a speed claim.
+The carrier answers the anchors on a part. It is not the only place the SystemVerilog becomes silicon. The same units and coprocessor are synthesized to SkyWater 130 nm high-density cells and placed and routed by the OpenROAD flow, under the same open toolchain used for the Tagma hardware record in the [Tagma verification note](/projects/syntagma/verification/). Two results matter for the model, and neither is a speed claim.
 
 The first is that the block that closes timing is the block the testbenches drive. Every constraint unit, projector, and composition unit is instantiated inside the placed design, so the layout and the simulation describe one structure rather than two that share a port list. A hardware claim that rests on a netlist the tests never exercise would be a claim about a different circuit; this flow keeps them the same object, which is the only way the simulation result transfers to the die.
 
@@ -1554,17 +1542,6 @@ The units are also readable as schematics at the gate level. The figures below a
 
 :::
 
-### Compiler Pipeline
-
-A four‑stage compiler pipeline translates a high‑level Scheme into hardware‑specific layouts:
-
-1. **Parsing and Validation:** reads the `.ss` binary and builds an intermediate representation.
-2. **Structural Analysis:** extracts adjacency and dependency relations, identifies independent sub‑graphs for parallel observation.
-3. **Memory‑Layout Resolution:** applies the Scheme’s `MemoryLayout` to map coordinates to logical addresses.
-4. **Hardware Mapping:** projects logical addresses onto the target hardware’s physical memory hierarchy (CPU caches, FPGA Block‑RAM, PIM banks).
-
-The pipeline is generic over a `HardwareProfile` (`GenericCPU`, `FPGA`, `PIM`, `Custom`), allowing the same Scheme to be optimized for different substrates.
-
 ## Vector Addition Example {#sec-appendix-vector}
 
 Consider the addition of two vectors of length $N$.
@@ -1573,36 +1550,17 @@ Consider the addition of two vectors of length $N$.
 
 In a traditional architecture, a loop iterates over indices, loading each element from memory into registers, performing the addition, and storing the result back.
 
-```rust
-fn add_vectors(a: &[f64], b: &[f64]) -> Vec<f64> {
-    assert_eq!(a.len(), b.len());
-    let mut result = Vec::with_capacity(a.len());
-    for i in 0..a.len() {
-        result.push(a[i] + b[i]); // loads a[i], b[i]; stores result[i]
-    }
-    result
-}
-```
-
-- **Data Movement**: $2N$ loads + $N$ stores = $3N$ total memory transfers.
-- **Sequential Dependency**: Loop-carried dependencies limit parallelisation.
-- **Cache Behaviour**: Performance is highly dependent on memory layout; random access or misalignment causes cache misses.
+For $N$ elements, the baseline performs $2N$ loads and $N$ stores, so $M_{\mathrm{proc}}=3N$ transfers and $3ND$ bytes when one element occupies $D$ bytes. Loop-carried dependencies limit parallelisation, and cache behaviour depends on the layout.
 
 ### SSCCS Approach
 
 A Scheme defines a set of Segments representing the vectors. The compiler lays out the Segments consecutively in memory. An observation of the entire structure yields a projection that is the sum vector.
 
-```rust
-let a = Segment::vector(0..N, initial_values);
-let b = Segment::vector(0..N, initial_values);
-let scheme = Scheme::add_vectors(a, b);
-let field = Field::new();
-let sum = observe(scheme, field);
-```
-
-- **Data Movement**: Input segments are not relocated. Only the resulting projection (a single vector of length $N$) is transmitted.
-- **Parallelism**: Structural independence allows all element pairs to be observed concurrently without explicit synchronisation or partitioning.
-- **Locality**: Enforced by the compiler's topological mapping, treating memory as an active topology rather than passive storage.
+Input Segments are not relocated; the logical movement is the projection of length $N$:
+$$
+M_{\mathrm{SSCCS}}=N \quad\text{transfers (the projection)}, \qquad M_{\mathrm{proc}}=3N.
+$$
+Structural independence allows element pairs to be observed concurrently when the Scheme has no dependency edges between them, and the compiler maps adjacency to locality.
 
 #### Comparison Table
 
@@ -1666,8 +1624,7 @@ digraph TensorReshaping {
 )
 ```
 
-- **Reshaping without data movement**: Traditional systems require physical data movement to perform operations like transposition or reshaping. In SSCCS, reshaping is a metadata-only operation: reorienting the Field's observation path over stationary Segments changes the dimensionality of the Projection without moving data in memory.
-- **Logical Adjacency**: For operations like matrix multiplication, the compiler maps Segments so that operands required by a Field are physically co-located. This transforms indexing logic into a property of the memory topology.
+Reshaping is a view reorientation: when the Scheme declares the transposed observation order, no Segment is rewritten, and the projection is produced from the same coordinates. If the implementation materializes a new tensor, the cost is the usual $O(N^d)$ copy; the metadata-only claim applies to the view case. For contractions, the compiler maps the operands required by a Field to proximate addresses, making indexing a property of the memory topology.
 
 ## Complex Graph Processing {#sec-appendix-graph}
 
@@ -1748,10 +1705,9 @@ digraph Graph_Cluster_Detailed {
 )
 ```
 
-- **Segment-as-Node**: Each node and its properties are encapsulated in a Segment.
-- **Adjacency-as-Structure**: Edges are defined as structural constraints within the Scheme, not as memory pointers to be followed sequentially.
-- **Field-based Traversal**: A Field propagates across the entire Scheme in a single observation cycle. All nodes are evaluated concurrently rather than visited sequentially.
-- **Concurrency**: Vertex-centric synchronization (locks, mutexes) is not required. All nodes update in parallel as a consequence of the Field's interaction with the Scheme's topology.
+- Segment-as-Node: Each node and its properties are encapsulated in a Segment.
+- Adjacency-as-Structure: Edges are defined as structural constraints within the Scheme, not as memory pointers to be followed sequentially.
+A Field propagates across the Scheme as a map over its graph; vertices with no dependency path between them may be evaluated concurrently, while vertices in the same dependency SCC follow a topological order. The observation is a function of $(G,F)$ rather than a sequential pointer walk, and no vertex lock is required because Segments are immutable.
 
 ### Comparison: Computational Density at Scale
 
@@ -1879,197 +1835,37 @@ digraph SSFormat_Topology {
 
 ### Component Details
 
-#### Axes
+A `.ss` description is a tuple
+$$
+\Sigma_{\mathrm{.ss}}=(A,S,R,O),
+$$
+where $A=(a_i)$ is the declared axis set, $S$ the set of Segments, $R$ the relation set, and $O$ the observation specification.
 
-Define the coordinate space: names, ranges (discrete or continuous), and optional manifold properties (e.g., toroidal, bounded). They establish the dimensional foundation upon which Segments are placed.
-
-#### Segments
-
-Atomic coordinate points. Each Segment is identified by its coordinates $(x, y, z, \dots)$ and a cryptographic hash derived from them. Segments are immutable and stateless – they carry no values, only position.
-
-#### Relations
-
-Relations replace traditional control flow (loops, conditionals) with a static description of connectivity and proximity. The topological fabric that connects Segments. This block encodes:
-
-- **Adjacency**: How Segments are connected (e.g., 4‑connected, 8‑connected, arbitrary graph).
-- **Metric Space**: The distance function $d(s_i, s_j)$ that governs interaction strength (e.g., Manhattan, Euclidean, graph distance).
-- **Boundary Conditions**: The shape of the manifold (e.g., `Periodic` for a torus, `Fixed` for a finite grid).
-
-#### Observation
-
-Defines how a Field’s dynamic constraints interact with the static Scheme to produce a Projection. It includes:
-
-- **Trigger**: The condition that initiates observation (e.g., `Equilibrium`, `ExternalPulse`, `Timer`).
-- **Resolution Strategy**: How multi‑segment interactions are resolved into a single output (e.g., summation, maximum, tensor contraction).
-- **Projection Format**: The mathematical type of the result (e.g., scalar, vector, tensor).
+| Component | Formal role | Contents | Deferred to backend |
+|---|---|---|---|
+| Axes | $A=(a_i)$ | names, domains, manifold properties | physical representation |
+| Segments | $s=(c,id)\in S$, $id=H(c)$ | coordinate tuple and identity | storage layout |
+| Relations | $R\subseteq S\times S\times T$ | adjacency, metric, boundary conditions | address decoding |
+| Observation | $O=(\rho,\mathrm{trig},\mathrm{fmt})$ | resolution strategy, trigger, projection type | code generation |
 
 ### Key characteristics
 
-1. **Non‑linear addressing:** Segments are identified by coordinate tuples, not memory offsets.
-2. **Relation‑defined computation:** What traditional code expresses as loops and conditionals is encoded in the connectivity and metric of the `Relations` block.
-3. **Observation as collapse:** The `Observation` block specifies how a Field's constraints resolve the Scheme's potential into a deterministic Projection.
-4. **Deferred physical mapping:** No memory layout or instruction sequence is included; the compiler backend maps the topology to concrete hardware (SRAM, DRAM, HBM, etc.) based solely on the declared relations.
-5. **Identity and order come before bytes.** A Segment's identity is computed from its coordinates, and reading a coordinate tuple requires the axis order the Scheme declares, so a description that carries points without their axes carries values whose identity cannot be recomputed. Enumeration order belongs in the same place: an address map is defined on an order, and a description that leaves the order to its reader cannot say whether two spaces are equal. A canonical encoding of a coordinate is then the unit two implementations can compare, while the bytes on the wire remain transport.
-6. **Irreversibility of execution:** Execution moves forward only. A Scheme compiled and observed produces a Fact that cannot be retroactively altered. Legal instruments can be contested; execution traces cannot. An entity that copies the entire open specification and begins from the same primitives has gained nothing but yesterday's state. It still faces its own execution path alone, without the accumulated trajectory of those who have already run theirs. The barrier is not access to knowledge but the direction of time itself.
+1. Non‑linear addressing: Segments are identified by coordinate tuples, not memory offsets.
+2. Relation‑defined computation: What traditional code expresses as loops and conditionals is encoded in the connectivity and metric of the `Relations` block.
+3. Observation as collapse: The `Observation` block specifies how a Field's constraints resolve the Scheme's potential into a deterministic Projection.
+4. Deferred physical mapping: No memory layout or instruction sequence is included; the compiler backend maps the topology to concrete hardware (SRAM, DRAM, HBM, etc.) based solely on the declared relations.
+5. Identity and order come before bytes. A Segment's identity is computed from its coordinates and the declared axis order:
+$$
+id(s)=H\bigl(\mathrm{axes}(s)\,\|\,\mathrm{order}(A)\,\|\,c\bigr).
+$$
+A coordinate tuple without its axis order cannot recompute identity; an address map is defined on an enumeration order, and a canonical encoding of a coordinate is the unit two implementations compare, while the bytes on the wire remain transport.
+6. Irreversibility of execution: Execution moves forward only. A Scheme compiled and observed produces a Fact that cannot be retroactively altered. Legal instruments can be contested; execution traces cannot. An entity that copies the entire open specification and begins from the same primitives has gained nothing but yesterday's state. It still faces its own execution path alone, without the accumulated trajectory of those who have already run theirs. The barrier is not access to knowledge but the direction of time itself.
 
 ### Cryptographic Identity
 
-A Scheme’s identity is derived solely from its topological properties. Changing a physical implementation detail (e.g., cache‑line alignment) does **not** affect the `SchemeId`. However, altering the connectivity or the metric space produces a new, distinct identity:
+A Scheme’s identity is derived solely from its topological properties. Changing a physical implementation detail (e.g., cache‑line alignment) does not affect the `SchemeId`. However, altering the connectivity or the metric space produces a new, distinct identity:
 
 $$SchemeId = H(\text{Axes} + \text{Segments} + \text{Relations} + \text{ObservationRules})$$
-
-## Observation‑Code Generation Methodology {#sec-appendix-observation-code-gen}
-
-This appendix expands on the observation‑code generation stage described in @sec-observation-code-gen of the whitepaper, providing concrete implementation techniques for CPU, FPGA, and PIM targets. It illustrates how the SSCCS compiler lowers the high‑level structural description to executable native code while preserving determinism and reproducibility.
-
-### Lowering to LLVM/MLIR
-
-The SSCCS front‑end translates a Scheme and its associated Field into an intermediate representation (IR) expressed in a custom MLIR dialect named `ssccs`. This dialect captures the topological relationships, coordinate mapping, and observation semantics as MLIR operations. The following snippet illustrates a simplified `ssccs.observation` operation:
-
-```mlir
-func.func @observe_vector(
-  %scheme: !ssccs.scheme,
-  %field: !ssccs.field
-) -> tensor<8xf32> {
-  %result = ssccs.observation %scheme, %field
-           {layout = #ssccs.layout<row_major>,
-            projector = #ssccs.projector<add>}
-           : (!ssccs.scheme, !ssccs.field) -> tensor<8xf32>
-  return %result : tensor<8xf32>
-}
-```
-
-The `ssccs` dialect is then lowered to standard MLIR dialects (e.g., `affine`, `scf`, `vector`) via a series of progressive rewrites, ultimately emitting LLVM IR. This approach uses the existing LLVM optimisation pipeline for generic CPU targets.
-
-### CPU Target: SIMD Loop Generation
-
-For CPU execution, the compiler emits C/C++ loops that iterate over the logical‑address ranges produced by the layout stage. The loops are automatically vectorised using LLVM’s auto‑vectorisation or explicit SIMD intrinsics. The following pseudocode shows the kernel generated for a simple vector‑addition observation:
-
-```c
-void observe_vector(
-  float* projection,
-  const float* segment_a,
-  const float* segment_b,
-  size_t N
-) {
-  #pragma omp simd aligned(projection, segment_a, segment_b: 64)
-  for (size_t i = 0; i < N; i += 8) {
-    __m256 a = _mm256_load_ps(segment_a + i);
-    __m256 b = _mm256_load_ps(segment_b + i);
-    __m256 sum = _mm256_add_ps(a, b);
-    _mm256_store_ps(projection + i, sum);
-  }
-}
-```
-
-The compiler ensures cache‑line alignment, loop unrolling, and proper use of prefetch instructions according to the target micro‑architecture. The generated code is deterministic: the same Scheme and hardware profile produce identical binary loops every time.
-
-### FPGA Target: Verilog Netlist Generation
-
-For FPGA targets, the compiler bypasses instruction‑based execution and directly synthesises a hardware circuit that implements the observation operator. The logical‑address map is turned into a hardwired address decoder; each Segment coordinate becomes a static connection to a Block‑RAM location. The observation operator is expressed as a combinatorial or pipelined data‑path. A simplified Verilog example:
-
-```verilog
-module observe_vector (
-  input wire [31:0] segment_a [0:7],
-  input wire [31:0] segment_b [0:7],
-  output wire [31:0] projection [0:7]
-);
-  generate
-    for (genvar i = 0; i < 8; i = i + 1) begin
-      assign projection[i] = segment_a[i] + segment_b[i];
-    end
-  endgenerate
-endmodule
-```
-
-The compiler uses high‑level synthesis (HLS) tools (e.g., Xilinx Vitis HLS, Intel HLS) or direct RTL generation, depending on the backend. The resulting netlist can be placed and routed on the target FPGA, delivering zero‑overhead observation with deterministic latency.
-
-### PIM Target: Command‑Sequence Generation
-
-When targeting processing‑in‑memory (PIM) substrates (e.g., UPMEM DPUs, Samsung FIM), the compiler emits a sequence of PIM commands that are sent directly to the memory controller. Each command triggers an observation within a memory bank, eliminating data movement between memory and CPU. The command sequence is derived from the logical‑address map and the observation operator. An example using a hypothetical PIM SDK:
-
-```c
-PIMCommand cmd = {
-  .op = PIM_OP_OBSERVE,
-  .bank = 0,
-  .address = LOGICAL_TO_PHYSICAL(segment_a),
-  .operator = PIM_OPERATOR_ADD,
-  .operand = LOGICAL_TO_PHYSICAL(segment_b)
-};
-pim_submit_command(cmd);
-pim_wait_completion();
-```
-
-The compiler uses vendor‑specific SDKs to generate optimal command sequences that maximise bank‑level parallelism and minimise synchronisation overhead. Because PIM commands are deterministic, the same observation always yields the same result.
-
-### Integration with Existing Toolchains {#sec-appendix-integration-existing-toolchains}
-
-SSCCS deliberately builds upon established compiler and hardware toolchains to reduce implementation risk:
-
-- **LLVM/MLIR**: Provides mature optimisation passes, code generation for a wide range of CPUs, and a flexible dialect infrastructure.
-- **Verilator & vendor HLS tools**: Enable FPGA target simulation and synthesis.
-- **PIM SDKs** (e.g., UPMEM, Cerebras, Samsung/SK Hynix, Mythic) provide the software toolchains needed to program near‑memory compute units. They typically include libraries for data movement, runtime APIs for launching parallel kernels, and debugging/profiling tools. Open‑source and research frameworks (PIMSys, DaPPA, SimplePIM, gem5‑based simulators) further facilitate PIM software development.
-
-By reusing these ecosystems, SSCCS focuses innovation on the structural abstraction rather than on low‑level code generation, ensuring that the novel paradigm can be validated on available hardware today.
-
-## Hardware Profile Variants and Mapping Strategy {#sec-appendix-hardware-profile}
-
-The SSCCS compiler adapts the structural description of a Scheme to concrete hardware through a set of **hardware profiles**. Each profile defines a class of hardware substrates (e.g., conventional CPUs, reconfigurable fabrics, processing‑in‑memory units, or custom accelerators) and provides a mapping strategy that transforms the logical‑address map produced by the layout stage into hardware‑specific memory accesses or direct physical connections. This appendix details the four canonical profiles (CPU, FPGA, PIM, and Custom), and explains how the compiler implements the mapping strategy for each.
-
-### CPU Profile
-
-The CPU profile targets conventional von Neumann processors equipped with multi‑level caches, SIMD units, and virtual memory. The mapping strategy focuses on **maximizing locality** and **exploiting data‑parallelism** while minimizing data movement across the memory hierarchy.
-
-- **Cache‑line alignment**: Segments are grouped into blocks that fit exactly into a cache line (typically 64 bytes). The compiler ensures that structurally adjacent Segments reside in the same cache line, allowing a single fetch to retrieve all data needed for a local observation.
-- **Multi‑core parallelism**: Independent sub‑graphs identified during structural analysis are scheduled across available cores via OpenMP or a lightweight runtime scheduler.
-- **Vectorized observation loops**: The compiler automatically generates SIMD loops that iterate over the logical‑address ranges, using the target’s SIMD width (e.g., AVX‑512, NEON). Details of observation‑code generation for CPUs are provided in [*-@sec-appendix-observation-code-gen*].
-
-The CPU profile relies on the standard load/store paradigm; however, because Segments are stationary, the only data movement is the transmission of the resulting projection. This profile is the fallback for any hardware that lacks specialised acceleration.
-
-### FPGA Profile
-
-The FPGA profile targets reconfigurable fabrics that can hardwire the topological relations of a Scheme into the interconnect fabric. Mapping is spatial rather than sequential: each Segment coordinate becomes a static connection to a Block‑RAM location, and the observation operator is implemented as a combinatorial or pipelined data‑path.
-
-- **Netlist synthesis**: The compiler generates a Verilog (or VHDL) netlist that directly instantiates the logical‑address map as an address decoder and the projector as a hardware circuit.
-- **Scalability**: Large Schemes are partitioned across multiple FPGA tiles, with inter‑tile communication following the Scheme’s adjacency relations.
-- **Zero‑overhead observation**: Once the circuit is placed and routed, observation occurs in a single clock cycle (combinatorial) or a short pipeline, eliminating fetch‑execute overhead. For a concrete example of FPGA netlist generation, see the FPGA‑target subsection of [*-@sec-appendix-observation-code-gen*].
-
-The FPGA profile delivers deterministic, low‑latency observation for fixed‑topology computations, making it ideal for streaming applications and real‑time signal processing.
-
-### PIM (Processing‑In‑Memory) Profile
-
-The PIM profile uses memory‑centric compute units that reside inside or near memory banks. Mapping transforms the logical‑address map into a sequence of **PIM commands** that are executed directly by the memory controller, eliminating data movement between memory and a separate processor.
-
-- **Command‑sequence generation**: For each observation unit, the compiler emits a series of vendor‑specific commands (e.g., `PIM_OP_OBSERVE`) that specify the operator, bank addresses, and operand locations.
-- **Bank‑level parallelism**: Commands are scheduled across independent memory banks to maximise throughput.
-- **Deterministic execution**: PIM commands are deterministic; the same observation always yields the same result, enabling verifiable computation inside the memory subsystem. The PIM‑target subsection of [*-@sec-appendix-observation-code-gen*] provides a detailed command‑sequence example.
-
-The PIM profile is particularly beneficial for data‑intensive workloads where the von Neumann bottleneck would otherwise dominate energy consumption.
-
-### Custom Profile
-
-The Custom profile allows hardware designers to define their own mapping strategy through a plugin interface. A custom profile consists of a **mapping function** that translates logical addresses to physical addresses and an **observation‑code generator** that emits target‑specific instructions or configuration bitstreams.
-
-- **Plugin architecture**: The compiler loads a dynamic library (or a Rust crate) that implements the `HardwareProfile` trait, providing methods for address translation and code generation.
-- **Arbitrary hardware**: This profile can target emerging substrates such as memristor arrays, optical interconnects, or quantum‑inspired accelerators.
-- **Experimentation**: Researchers can prototype novel hardware mappings without modifying the core compiler.
-
-The Custom profile ensures that SSCCS remains extensible as new hardware paradigms emerge.
-
-### Summary of Mapping Strategies
-
-| Profile | Target Hardware | Key Mapping Strategy | Data Movement | Latency Characteristic |
-|---------|----------------|----------------------|---------------|------------------------|
-| CPU | Conventional processors with caches & SIMD | Cache‑line alignment, vectorized loops | Projection only | $O(N)$ (but vectorised) |
-| FPGA | Reconfigurable fabrics (Xilinx, Intel) | Netlist synthesis, spatial wiring | None (combinatorial) | $O(1)$ after placement |
-| PIM | Memory‑side compute units (UPMEM, Samsung FIM) | PIM command sequences | None (in‑memory) | $O(\text{bank access})$ |
-| Custom | User‑defined accelerators | Plugin‑defined translation | Plugin‑defined | Plugin‑defined |
-
-### Integration with the Compiler Pipeline
-
-The hardware profile is selected at compile time via a command‑line flag (e.g., `--profile cpu`). The compiler’s hardware‑mapping stage consults the profile to decide how to lower the logical‑address map and generate observation code. The same Scheme can be compiled for different profiles, yielding functionally identical projections but with performance and energy characteristics tailored to the underlying substrate.
-
-Detailed examples of observation‑code generation for each profile are given in [*-@sec-appendix-observation-code-gen*]. The mapping strategies described here are referenced from the main whitepaper’s discussion of target‑hardware mapping (see @sec-target-hardware-mapping).
 
 ## Fault Tolerance Computing in Extreme Environments {#sec-appendix-riscv-space}
 
@@ -2077,31 +1873,30 @@ SSCCS applies to radiation-tolerant and safety-critical computing by replacing s
 
 ### Problem Context
 
-Conventional Radiation Hardening by Design (RHBD) relies on fixed mechanisms like Triple Modular Redundancy (TMR) and SECDED ECC. While effective against Single Event Upsets (SEUs), these approaches suffer from:
+| Limitation of RHBD | Mechanism | SSCCS response |
+|---|---|---|
+| Static overhead | protection fixed at fabrication (~200% area/power for TMR) | fault-tolerance policy encoded as composable Field binaries |
+| Semantic blindness | bit-wise correction cannot detect logically impossible states | Fields validate physical admissibility predicates |
+| Rigidity | protection cannot adapt to mission phase without redesign | Fields compose and update on-orbit |
 
-- **Static Overhead**: Protection is fixed at fabrication (~200% area/power for TMR).
-- **Semantic Blindness**: Bit-wise correction cannot detect logically impossible states (e.g., velocity exceeding physical limits).
-- **Rigidity**: Cannot adapt to evolving radiation environments or mission phases without pre-designed overhead.
-
-SSCCS addresses these through software-defined radiation hardening, where fault-tolerance policies are deployed as composable, cryptographically signed Field binaries.
+SSCCS addresses these limitations through software-defined radiation hardening.
 
 ### SSCCS: Distributed Executable Field (Draft)
 
-Fields are compiled into platform-independent executable binaries containing constraint bytecode and transition matrices. The header structure ensures cryptographic integrity and runtime sandboxing:
+Fields are compiled into platform-independent executable binaries containing constraint bytecode and transition matrices. The header has the following fields:
 
-```yaml
-field_header:
-  magic: "SSCCS_FLD"          # 8B identifier
-  version: uint16             # Format version (0x0100)
-  signature_alg: uint8        # Ed25519=1, ECDSA-P256=2
-  constraint_type: uint8      # Dimensional=1, Algebraic=2, Semantic=3
-  code_offset: uint32         # Byte offset to constraint bytecode
-  data_offset: uint32         # Byte offset to T-matrix/parameters
-  code_size: uint32           # Bytecode section size
-  data_size: uint32           # Parameter section size
-  timeout_cycles: uint16      # Max execution cycles for constraint eval
-  signature: byte[64]         # Cryptographic signature (header+payload)
-```
+| Field | Type | Meaning |
+|---|---|---|
+| `magic` | 8 bytes | identifier `SSCCS_FLD` |
+| `version` | uint16 | format version |
+| `signature_alg` | uint8 | signature algorithm selector |
+| `constraint_type` | uint8 | constraint kind selector |
+| `code_offset` | uint32 | offset to constraint bytecode |
+| `data_offset` | uint32 | offset to $T$-matrix and parameters |
+| `code_size` | uint32 | bytecode section size |
+| `data_size` | uint32 | parameter section size |
+| `timeout_cycles` | uint16 | maximum evaluation cycles |
+| `signature` | byte[64] | signature over header and payload |
 
 ### IF Custom Instructions & Handshake Protocol
 
@@ -2118,14 +1913,39 @@ Both instructions use the RISC-V `custom0` opcode space (`0b0001011`):
 
 #### XIF Handshake Timing
 
-The coprocessor communicates via a 5-stage XIF handshake:
+The coprocessor communicates through a five-stage XIF handshake.
 
-1. **Issue**: Core asserts `x_issue_valid`; coprocessor accepts with `x_issue_ready`.
-2. **Register Read**: Coprocessor requests source registers via `x_register_valid`.
-3. **Memory Access**: If needed, coprocessor fetches Segment data via `x_mem_valid`.
-4. **Result Return**: Computed projection returned via `x_result_valid`.
-5. **Commit**: Core confirms execution or issues `x_commit_kill` on exception.
-Typical latency ranges from 3–5 cycles (cache hit, simple constraint) to 15–30 cycles (semantic validation + memory fetch), bounded by `timeout_cycles` to prevent stalls.
+| Stage | Core signal | Coprocessor action | Completion |
+|---|---|---|---|
+| Issue | `x_issue_valid` | accept with `x_issue_ready` | issue accepted |
+| Register Read | `x_register_valid` | request source registers | operands available |
+| Memory Access | `x_mem_valid` | fetch Segment data when needed | data available |
+| Result Return | `x_result_valid` | return computed projection | result presented |
+| Commit | accept or `x_commit_kill` | commit or discard | instruction retired |
+
+| Case | Latency bound |
+|---|---|
+| cache hit, simple constraint | 3–5 cycles |
+| semantic validation and memory fetch | 15–30 cycles |
+| hard upper bound | `timeout_cycles` |
+
+```{python}
+#| label: fig-xif-handshake
+#| fig-cap: "Five-stage XIF handshake between the core and the observation coprocessor."
+dot("""
+digraph XifHandshake {
+    rankdir=LR;
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
+    Issue [label="Issue", fillcolor="#e8ecf8"];
+    RegRead [label="Register read", fillcolor="#e8ecf8"];
+    Mem [label="Memory access", fillcolor="#fff3cd"];
+    Result [label="Result return", fillcolor="#d8f0e0"];
+    Commit [label="Commit", fillcolor="#d8f0e0"];
+    Issue -> RegRead -> Mem -> Result -> Commit;
+}
+""")
+```
 
 #### Primitive Encoding
 
@@ -2144,24 +1964,28 @@ A kind the substrate's unit table does not carry answers zero, so an operation n
 
 #### Temporal TMR via `OBSERVE`
 
-Instead of tripling physical cores, SSCCS implements Temporal TMR using a single core. A `Stability Field` requires consistent observation across a time window:
+A `Stability Field` requires consistent observation across a time window. Instead of tripling physical cores, the same core observes the window repeatedly.
 
-- **Area Overhead**: ~8–12% (CEU: 500 LUTs, TMU: 800 LUTs, FDT+Cache: 3 KB SRAM).
-- **SEU Detection Probability**: Reduces undetected upset probability from $p$ to $p^2$. For $p=10^{-6}$, dual-observation yields $10^{-12}$ per window.
-- **Adaptive Modes**: Fields can be composed on-orbit (`Union`, `Intersection`, `Product`) to switch between `Normal`, `Solar Storm`, or `Autonomous Nav` resilience profiles.
+| Quantity | Formal relation | Condition or value |
+|---|---|---|
+| Undetected upset probability | $P_{\mathrm{undet}}^{(k)}=p^k$ | $k$ independent observations; for $p=10^{-6}$ and $k=2$, $10^{-12}$ per window |
+| Area overhead | ~8–12% | CEU: 500 LUTs, TMU: 800 LUTs, FDT+cache: 3 KB SRAM |
+| Adaptive modes | Fields compose on-orbit via `Union`, `Intersection`, `Product` | `Normal`, `Solar Storm`, `Autonomous Nav` resilience profiles |
 
 #### Two-Tier Defense
 
-1. **Hardware Layer**: ECC corrects single-bit flips; voters catch logic corruption.
-2. **SSCCS Layer**: Semantic Fields validate physical admissibility (e.g., `|Δv| ≤ thrust_max × Δt`). If an MBU produces a valid ECC codeword but violates physical laws, the Field triggers a deterministic safe fallback.
+| Layer | Fault class | Mechanism | Outcome |
+|---|---|---|---|
+| Hardware | single-bit and logic corruption | ECC correction and voter checking | corrected or detected bit error |
+| SSCCS | semantically invalid state with a valid codeword | Field predicate $C(s)$ | deterministic safe fallback |
 
 ### Secure Field Loading & PMP Sandboxing
 
 Space missions require post-launch cryptographic agility. The deployment pipeline ensures verifiable, isolated execution:
 
-1. **Root of Trust**: Master Public Key stored in OTP; immutable after fabrication.
-2. **Signature Verification**: Ed25519/ECDSA-P256 verification before execution.
-3. **PMP Memory Isolation** (StarRISC 512KB ECC SRAM layout):
+1. Root of Trust: Master Public Key stored in OTP; immutable after fabrication.
+2. Signature Verification: Ed25519/ECDSA-P256 verification before execution.
+3. PMP Memory Isolation (StarRISC 512KB ECC SRAM layout):
 
    | Address | Region | PMP Config |
    |---|---|---|
@@ -2171,16 +1995,40 @@ Space missions require post-launch cryptographic agility. The deployment pipelin
    | `0x0003_0000` | Segment Storage | R (Field-only) |
    | `0x0004_0000` | Application | RWX |
 
-4. **Key Rolling**: Ground station signs a `Key Update Field` with the Master Private Key. Upon verification, the new public key hash is written to a designated ECC-protected Key Segment, maintaining a verifiable chain: `Master → PubKey₁ → Field`.
+4. Key Rolling: Ground station signs a `Key Update Field` with the Master Private Key. Upon verification, the new public key hash is written to a designated ECC-protected Key Segment, maintaining a verifiable chain: `Master → PubKey₁ → Field`.
 
-A signed Field binary replaces an active Field in place through a defined lifecycle, $\text{replace}(F_{\text{old}}, F_{\text{new}}) = \text{verify}(F_{\text{new}}) \to \text{swap} \to \text{rollback}(F_{\text{old}})$, where rollback uses the log-based recovery of the previous version.
+A signed Field binary replaces an active Field in place through a defined lifecycle,
+$$
+\mathrm{replace}(F_{\mathrm{old}},F_{\mathrm{new}})
+=\mathrm{verify}(F_{\mathrm{new}})\to\mathrm{swap}\to\mathrm{rollback}(F_{\mathrm{old}}),
+$$
+where rollback uses the log-based recovery of the previous version.
+
+```{python}
+#| label: fig-key-rolling
+#| fig-cap: "Key rolling chain: the master key signs a key-update Field, and the verified public key signs the active Field."
+dot("""
+digraph KeyRolling {
+    rankdir=LR;
+    node [shape=box, style="rounded,filled", fontsize=10];
+    edge [fontsize=8];
+    Master [label="Master key\n(OTP)", fillcolor="#e8ecf8"];
+    Update [label="Key Update Field", fillcolor="#fff3cd"];
+    PubKey [label="PubKey_1\n(ECC-protected Segment)", fillcolor="#d8f0e0"];
+    Field [label="Active Field", fillcolor="#d8f0e0"];
+    Master -> Update [label="sign"];
+    Update -> PubKey [label="verify and install"];
+    PubKey -> Field [label="sign and verify"];
+}
+""")
+```
 
 
 ### Ecosystem Alignment & Validation Pathway
 
-- **OpenHW CORE-V**: XIF integration targets CV32E40P baseline. Phase 1 uses `riscvOVPsimCOREV` for custom instruction emulation; Phase 2 targets FPGA prototyping via QuickLogic eFPGA on the CORE-V MCU DevKit [@openhw2025xif].
-- **ESA TRISTAN**: SSCCS binary signing and deterministic latency directly address TRISTAN's "deterministic, safe, and mixed-criticality aware" requirements for European space processors.
-- **Rust Bare-Metal Toolchain**: `no_std` compilation, `embedded-hal` trait abstraction, and `defmt` structured logging enable type-safe, interrupt-driven observation queues with zero-cost abstractions for real-time deployment [@rustembeddedbook].
+- OpenHW CORE-V: XIF integration targets CV32E40P baseline. Phase 1 uses `riscvOVPsimCOREV` for custom instruction emulation; Phase 2 targets FPGA prototyping via QuickLogic eFPGA on the CORE-V MCU DevKit [@openhw2025xif].
+- ESA TRISTAN: SSCCS binary signing and deterministic latency directly address TRISTAN's "deterministic, safe, and mixed-criticality aware" requirements for European space processors.
+- Rust Bare-Metal Toolchain: `no_std` compilation, `embedded-hal` trait abstraction, and `defmt` structured logging enable type-safe, interrupt-driven observation queues with zero-cost abstractions for real-time deployment [@rustembeddedbook].
 
 SSCCS operates as a software-defined overlay on existing hardware hardening, extending resilience and enabling post-deployment evolution of fault-tolerance policies.
 
@@ -2269,17 +2117,17 @@ When an observation $\Omega$ is performed with the combined Field, only the Segm
 
 ### Examples of Constraint Types
 
-The classification introduced in §3.3.1 can be illustrated with concrete instances:
+The classification introduced in Constraint Types can be illustrated with concrete instances:
 
-1. **Dimensional constraint**: $C_{\text{dim}}(s) = (x \ge 0) \land (x \le 10)$, where $x$ is the first coordinate of Segment $s$. This admits Segments whose x‑coordinate lies in the interval $[0,10]$.
+1. Dimensional constraint: $C_{\text{dim}}(s) = (x \ge 0) \land (x \le 10)$, where $x$ is the first coordinate of Segment $s$. This admits Segments whose x‑coordinate lies in the interval $[0,10]$.
 
-2. **Topological constraint**: Let the Scheme contain an adjacency relation $R_{\text{adj}}$. A Field can impose that a Segment $s$ is adjacent to a specific anchor Segment $s_{\text{anchor}}$: $C_{\text{topo}}(s) = R_{\text{adj}}(s, s_{\text{anchor}})$.
+2. Topological constraint: Let the Scheme contain an adjacency relation $R_{\text{adj}}$. A Field can impose that a Segment $s$ is adjacent to a specific anchor Segment $s_{\text{anchor}}$: $C_{\text{topo}}(s) = R_{\text{adj}}(s, s_{\text{anchor}})$.
 
-3. **Algebraic constraint**: $C_{\text{alg}}(s) = x^2 + y^2 \le r^2$, where $(x,y)$ are the first two coordinates of $s$. This admits Segments inside a circle of radius $r$.
+3. Algebraic constraint: $C_{\text{alg}}(s) = x^2 + y^2 \le r^2$, where $(x,y)$ are the first two coordinates of $s$. This admits Segments inside a circle of radius $r$.
 
-4. **Logical constraint**: The union of two Fields, $F_{\text{dim}} \cup F_{\text{alg}}$, yields a constraint $C_{\text{dim}}(s) \lor C_{\text{alg}}(s)$ that admits Segments satisfying either the dimensional or the algebraic condition.
+4. Logical constraint: The union of two Fields, $F_{\text{dim}} \cup F_{\text{alg}}$, yields a constraint $C_{\text{dim}}(s) \lor C_{\text{alg}}(s)$ that admits Segments satisfying either the dimensional or the algebraic condition.
 
-5. **Physical constraint**: Suppose each Segment carries an extra coordinate $e$ representing energy consumption. A Field can enforce an energy budget $E_{\text{max}}$ via $C_{\text{phys}}(s) = e \le E_{\text{max}}$.
+5. Physical constraint: Suppose each Segment carries an extra coordinate $e$ representing energy consumption. A Field can enforce an energy budget $E_{\text{max}}$ via $C_{\text{phys}}(s) = e \le E_{\text{max}}$.
 
 These examples show how each constraint type can be expressed as a predicate $C(s)$ and combined through Field composition.
 
@@ -2289,84 +2137,56 @@ This appendix provides exhaustive listings of the axis types, structural‑relat
 
 ### Axis Types {#sec-appendix-axis-types}
 
-The axis type can be one of the following variants:
+| Axis type | Domain or structure | Constraint meaning |
+|---|---|---|
+| Discrete | integer-valued coordinates | countable steps; purely ordinal |
+| Continuous | real-valued coordinates | smooth physical quantities; implementation may quantize |
+| Cyclic | coordinates modulo period $\tau$ | periodic dimensions with wraparound adjacency |
+| Categorical | finite symbol set without intrinsic order | categories; adjacency by custom predicate |
+| Relational | defined relative to another axis | dependent coordinate systems |
+| WithUnit | value paired with a physical unit | dimensional analysis and conversion |
 
-- **Discrete**: Represents integer‑valued coordinates, suitable for countable steps (e.g., array indices, enumerations). No physical unit is implied; the axis is purely ordinal.
-
-- **Continuous**: Represents real‑valued coordinates, suitable for physical quantities that vary smoothly (e.g., spatial positions, time). The actual resolution is determined by the implementation, which may quantize the axis according to hardware constraints.
-
-- **Cyclic**: Defines a periodic axis with an optional period $\tau$ (e.g., angles modulo $2\pi$, hours of the day). Coordinates are taken modulo $\tau$, enabling wraparound adjacency and eliminating boundary effects.
-
-- **Categorical**: Represents unordered categories (e.g., colors, labels). The axis values are symbols without an intrinsic ordering; adjacency can be defined via custom predicates.
-
-- **Relational**: Indicates that the axis is defined relative to another axis. The axis parameter names the related axis (e.g., “time‑offset”), enabling dependent coordinate systems.
-
-- **WithUnit**: Associates a physical unit (e.g., “meters”, “seconds”) with the axis. The unit string is used for dimensional analysis and conversion but does not affect the underlying coordinate representation.
-
-These axis types are purely semantic; they guide the interpretation of coordinates and the admissible relations between Segments, but do not prescribe a particular physical representation.
+These axis types are semantic: they guide interpretation and admissible relations, and do not prescribe a physical representation.
 
 ### Structural Relations {#sec-appendix-structural-relations}
 
-The relation set $R \subseteq \mathcal{S} \times \mathcal{S} \times \mathcal{T}$ captures the topological connections between Segments. Each relation is typed according to one of five fundamental categories, each with its own sub‑types:
+The relation set $R\subseteq\mathcal{S}\times\mathcal{S}\times\mathcal{T}$ captures connections between Segments in five categories.
 
-1. **Adjacency**: Spatial or conceptual proximity.
-   - Euclidean: Segments within a Euclidean‑distance threshold.
-   - Manhattan: Segments within a Manhattan‑distance (L1) threshold.
-   - Grid: Neighbors on a regular lattice (four‑connected, eight‑connected, hexagonal, triangular, or custom offsets).
-   - Graph: Arbitrary connectivity defined by an explicit graph topology.
-   - Spatiotemporal: Adjacency that combines spatial and temporal dimensions.
-   - Conceptual: Semantic similarity measured by a custom metric.
-
-2. **Hierarchy**: Parent–child relationships.
-   - Containment: One Segment is spatially or logically contained within another.
-   - Inheritance: A Segment inherits properties from a parent (similar to class inheritance).
-   - Composition: A Segment is composed of other Segments (aggregation).
-   - Specialization: A Segment is a specialized variant of a more general Segment.
-
-3. **Dependency**: Directed influence between Segments.
-   - Data‑Flow: A Segment’s value depends on the output of another.
-   - Control‑Flow: Execution or observation ordering constraints.
-   - Temporal: Dependence along the time axis.
-   - Causal: One Segment causally influences another.
-   - Resource: Shared resource constraints (e.g., memory bandwidth).
-
-4. **Equivalence**: Symmetric or asymmetric equivalence classes.
-   - Symmetric: Two‑way equivalence (both directions).
-   - Asymmetric: One‑way equivalence (e.g., subsumption).
-   - Reflexive: Self‑equivalence (identity).
-   - Transitive: Equivalence that propagates across chains.
-
-   Equivalence relations denote logical equivalence; each Segment remains a distinct entity.
-
-5. **Custom**: User‑defined predicates that encode arbitrary relationships. A custom relation consists of a name and a predicate function that evaluates to true when the relation holds.
+| Category | Subtypes | Semantics |
+|---|---|---|
+| Adjacency | Euclidean, Manhattan, Grid, Graph, Spatiotemporal, Conceptual | proximity or permitted connection |
+| Hierarchy | Containment, Inheritance, Composition, Specialization | parent-child relationships |
+| Dependency | Data-flow, Control-flow, Temporal, Causal, Resource | directed influence |
+| Equivalence | Symmetric, Asymmetric, Reflexive, Transitive | logical equivalence classes; each Segment remains distinct |
+| Custom | predicate function | user-defined relationship |
 
 Relations are immutable once the Scheme is created; they define the static topology that the compiler maps onto hardware.
 
 ### Memory‑Layout Abstraction {#sec-appendix-memory-layout}
 
-The mapping $L: \mathbb{R}^d \to \mathcal{L}$ assigns each coordinate a logical address, decoupling the Scheme’s geometric structure from the physical memory hierarchy. The `MemoryLayout` is specified by a `layout_type` and a mapping function.
+The mapping $L: \mathbb{R}^d \to \mathcal{L}$ assigns each coordinate a logical address, decoupling the Scheme’s geometric structure from the physical memory hierarchy. A memory-layout declaration (the Scheme's `MemoryLayout`) names a layout type and defines a mapping function.
 
 ::: {tbl-colwidths="[20, 30, 50]"}
 
 | Layout Type | Use Case | Description |
 |----|----|----|
-| **Linear** | 1D arrays, vectors. | Coordinates mapped monotonically along a single dimension. |
-| **Row‑Major** | Matrices, images. | Multi‑dimensional grids traversed row‑wise (last axis varies fastest). |
-| **Column‑Major** | Fortran‑style arrays. | Column‑wise traversal (first axis varies fastest). |
-| **Space‑Filling Curve** | Spatial data structures, cache‑optimized layouts. | Coordinates linearized via locality‑preserving curves (Z‑order, Hilbert). |
-| **Hierarchical** | Quad‑trees, oct‑trees, nested grids. | Multi‑level layout reflecting a tree decomposition. |
-| **Graph‑Based** | Irregular graphs, sparse matrices. | Logical address order follows a graph traversal (BFS, DFS). |
-| **Custom** | Domain‑specific layouts. | User‑defined mapping function. |
+| Linear | 1D arrays, vectors. | Coordinates mapped monotonically along a single dimension. |
+| Row‑Major | Matrices, images. | Multi‑dimensional grids traversed row‑wise (last axis varies fastest). |
+| Column‑Major | Fortran‑style arrays. | Column‑wise traversal (first axis varies fastest). |
+| Space‑Filling Curve | Spatial data structures, cache‑optimized layouts. | Coordinates linearized via locality‑preserving curves (Z‑order, Hilbert). |
+| Hierarchical | Quad‑trees, oct‑trees, nested grids. | Multi‑level layout reflecting a tree decomposition. |
+| Graph‑Based | Irregular graphs, sparse matrices. | Logical address order follows a graph traversal (BFS, DFS). |
+| Custom | Domain‑specific layouts. | User‑defined mapping function. |
 
 :::
 
-The logical address $\ell = L(c)$ consists of a space identifier and an offset within that space. It serves as an intermediate representation that the compiler later translates to physical addresses according to the target hardware’s memory hierarchy. The choice of layout type is a critical optimization: it determines how structurally adjacent Segments are placed in physical memory, thereby minimizing data movement during observation.
+The logical address $\ell = L(c)$ consists of a space identifier and an offset within that space. It serves as an intermediate representation that the compiler later translates to physical addresses according to the target hardware’s memory hierarchy. The layout type in the declaration is a critical design choice: it determines how structurally adjacent Segments are placed in physical memory, thereby minimizing data movement during observation.
 
 ### Observation Rules (Draft) {#sec-appendix-observation-rules}
 
 The observation rules $O = (\text{resolution}, \text{triggers}, \text{priority}, \text{context})$ govern how the observation operator $\Omega$ is applied to the Scheme.
 
-- **Resolution strategies** determine how a single projection is selected when multiple configurations are admissible:
+- Resolution strategies determine how a single projection is selected when multiple configurations are admissible:
 
 | Resolution strategy | Description |
 |---|---|
@@ -2379,7 +2199,7 @@ The observation rules $O = (\text{resolution}, \text{triggers}, \text{priority},
 
   Deterministic reproducibility is a core principle of SSCCS, so a deterministic resolution strategy (e.g., first‑admissible, lexicographic, energy minimization with a unique minimum) must be used. Non‑deterministic strategies (probabilistic, external) are permitted only when strict reproducibility is not required.
 
-- **Triggers** define when observation occurs:
+- Triggers define when observation occurs:
 
 | Trigger | Description |
 |---|---|
@@ -2391,7 +2211,7 @@ The observation rules $O = (\text{resolution}, \text{triggers}, \text{priority},
 | External event | A named external event signals observation. |
 
 
-- **Context** provides additional meta‑constraints:
+- Context provides additional meta‑constraints:
 
 | Meta-constraint | Description |
 |---|---|
@@ -2404,215 +2224,41 @@ Observation rules are part of the Scheme’s immutable specification; they enabl
 
 ## Pre‑defined Scheme Templates (Draft) {#sec-appendix-scheme-templates}
 
-To illustrate how a Scheme can be constructed, SSCCS provides several canonical templates that capture common topological patterns. These templates are idiomatic combinations of the axis, relation, and layout abstractions; they are not separate language constructs. Developers can extend them or create entirely new Schemes by composing the same primitive elements.
+The following canonical templates are idiomatic combinations of axis, relation, and layout abstractions; they are not separate language constructs.
 
-### 2D Grid
-
-A regular two‑dimensional lattice with discrete axes $x$ and $y$. Adjacency is defined via a grid topology (four‑ or eight‑connected). The memory layout is typically row‑major or column‑major, but space‑filling curves can also be used to preserve locality. This template is suitable for image processing, stencil computations, and cellular automata.
-
-### Integer Line
-
-A one‑dimensional discrete axis representing integer coordinates. Adjacency is Euclidean with distance 1 (nearest‑neighbor). The layout is linear, mapping each integer coordinate to a consecutive logical address. The integer line serves as a building block for sequences, time series, and vector operations.
-
-### Graph
-
-A set of Segments with arbitrary connectivity expressed as graph adjacency. The axis may be categorical (node labels) or relational (edge references). The layout can be graph‑based (e.g., sorted by degree) or custom. This template supports graph algorithms, social networks, and dependency graphs.
+| Template | Axes | Adjacency | Typical layout | Use |
+|---|---|---|---|---|
+| 2D Grid | discrete $x,y$ | four- or eight-connected grid | row-major, column-major, or space-filling | image processing, stencils, cellular automata |
+| Integer Line | discrete 1D | nearest neighbour, distance 1 | linear | sequences, time series, vector operations |
+| Graph | categorical or relational | arbitrary graph edges | graph-based or custom | graph algorithms, social and dependency graphs |
 
 ## Dynamic Field Evolution (Draft) {#sec-appendix-dynamic-field-evolution}
 
-This appendix provides formal semantics, definitions, and additional examples for the dynamic Field evolution mechanism introduced in §3.3.x. It includes implementation guidelines for versioning and caching, compiler and runtime considerations, and a sketch for extending the open format. While not required for understanding the core model, it offers concrete guidance for compiler and runtime implementors.
+This appendix states the formal semantics of the dynamic Field evolution introduced in Field Evolution and Observation Transition.
 
 ### Formal Semantics of Triggers
 
-All trigger types defined below can be expressed as pattern matching over the accumulated observation log. Because every observation event is recorded as an immutable entry in an append-only sequence, a trigger is simply a query that selects events satisfying a predicate on the log. No separate trigger engine is required: the runtime evaluates a trigger by scanning (or indexing into) the event log, applying the trigger condition as a filter over the history. This unification simplifies the implementation and preserves determinism, because the trigger semantics derive entirely from the event log rather than from an external scheduling mechanism.
-
-Let $\mathcal{F}$ be the set of all Fields, $\mathcal{S}$ the set of all Schemes, and $\mathcal{P}$ the set of all projections.
-
-#### Temporal Trigger
-
-A temporal trigger is defined with respect to a **time axis** declared in the Scheme. Let $t$ be the coordinate along that axis. The trigger `after(Δt)` fires when the following condition holds:
-
+Let $L$ be an append-only observation log, and let an entry $e\in L$ be one of a Field creation, an external event, an observation, an update of another Field, or a Field update. A trigger $\tau$ is a predicate over the log:
 $$
-t_{\text{now}} - t_{\text{last}} \ge \Delta t,
+\mathrm{fire}_{\tau}(L) \iff \exists e\in L:\ \Phi_{\tau}(e).
 $$
+The trigger types are instances of $\Phi_{\tau}$:
 
-where $t_{\text{last}}$ is the value of the time axis at the moment of the previous update (or at Field creation, if never updated). The update is applied **atomically** before the next observation.
+| Trigger | Guard $\Phi_{\tau}(e)$ | Update | Determinism condition |
+|---|---|---|---|
+| Temporal | $e$ is a time tick and $t_{\mathrm{now}}-t_{\mathrm{last}}\ge\Delta t$ | $F'=\mathrm{evolve}(F,\Delta t)$ | Scheme declares a time axis; time source monotonic and reproducible |
+| Event | $e$ carries $\text{event\_id}$ | $F'=\mathrm{update}(F,e,\mathrm{ctx})$ | event source deterministic or pre-recorded |
+| Observed | $e$ is observation $P$ and $P\models\psi$ | $F'=\mathrm{update}(F,P\models\psi)$ | $\Omega$ deterministic and $\psi$ pure |
+| Dependency | $e$ is an update of $F_{\mathrm{other}}$ | $F'=\mathrm{update}(F,v(F_{\mathrm{other}}))$ | update order is a fixed topological order of the dependency graph |
+| Composite | Boolean or sequence combination of constituent guards | updates combined by the active guard | all constituents deterministic and sequence order prescribed |
 
-If the Scheme does **not** contain a time axis, temporal triggers are not permitted.
-
-#### Event Trigger
-
-An event trigger `on(event_id)` fires when the runtime receives an external event with the given identifier. The runtime defines the event delivery semantics (e.g., immediate, queued, priority). Because events originate outside the SSCCS model, they are generally non‑deterministic. For deterministic deployments, event triggers must be disabled or restricted to events that are themselves deterministic (e.g., a pre‑recorded trace).
-
-#### Observed Trigger
-
-An observed trigger `when(P > threshold, field)` is evaluated **immediately after** an observation produces projection $P$. If the predicate ($P > \text{threshold}$ in this example) evaluates to true, the Field is updated **before the next observation**. The predicate may refer only to the projection value and constants, not to mutable external state. This ensures that if the projection is deterministic, the trigger evaluation is deterministic as well.
-
-#### Dependency Trigger
-
-A dependency trigger `on_update(F_other)` fires when the specified Field `F_other` completes an update. The order of cascading updates follows a **topological order** of the dependency graph. Cycles are allowed only if they are broken by a separate convergence condition (e.g., after a fixed number of iterations). The runtime may detect cycles and apply a default resolution strategy (e.g., update only once per cycle).
-
-#### Composite Trigger
-
-Composite triggers combine two or more triggers via logical operators:
-
-- **AND** (`t1 AND t2`): fires when all constituent triggers have fired.
-- **OR** (`t1 OR t2`): fires when any constituent trigger has fired.
-- **Sequence** (`t1 ; t2`): fires first when `t1` fires, then when `t2` fires after that.
-
-Determinism of a composite trigger is the logical combination of determinism of its parts (AND/OR preserve determinism if all parts are deterministic; sequencing preserves determinism if the sequence is prescribed). Formally, each trigger type is an update rule:
+Composite operators are defined without precedence ambiguity:
 $$
-F' = \text{evolve}(F, \Delta t) \quad \text{(temporal)}, \quad F' = \text{update}(F, e, \text{ctx}) \quad \text{(event)},
+g_{\mathrm{AND}}=g_1\land g_2,\qquad g_{\mathrm{OR}}=g_1\lor g_2,
 $$
-$$
-F' = \text{update}(F, P \models \psi) \quad \text{(observed)}, \quad F' = \text{update}(F, v(F_{\text{other}})) \quad \text{(dependency)},
-$$
-with composite triggers combining the guards, $t = t_1 \land t_2 \lor t_3$.
+and the sequence operator $\tau_1;\tau_2$ fires when $\tau_1$ has fired and, after its update is committed, $\tau_2$ fires. These are ordered guards, not one Boolean expression with implicit precedence.
 
-
-### Versioning and Staleness (Implementation Notes)
-
-The whitepaper defines projections as ephemeral. Caching is an **optimisation**; the following notes describe a typical implementation approach but are not mandatory.
-
-#### Version Counter
-
-Each Field maintains a monotonically increasing version number. Initially `version = 0`. On every update (triggered evolution), `version += 1`. Formally, $v(F) \in \mathbb{N}$ with $v_0(F) = 0$ and $v \mapsto v + 1$ on every update; a cached projection is valid iff $v_{\text{cache}} = v_{\text{current}}(F)$.
-
-
-Cached projections are stored as a tuple `(value, field_version, scheme_hash)`. When an observation is requested:
-
-1. If a cached projection exists for the `(scheme, field)` pair and its `field_version` equals the current Field version, return the cached value.
-2. Otherwise, recompute the projection, store `(new_value, current_version, scheme_hash)`, and return it.
-
-This ensures that projections are always consistent with the current Field state, while avoiding recomputation when no update has occurred.
-
-#### Staleness Propagation for Composite Fields
-
-For a composite Field $F_c = F_1 \odot F_2$ (where $\odot$ is union, intersection, or product), the runtime maintains a **composite version** which is a function of the versions of its constituents:
-
-$$
-\text{version}(F_c) = \text{hash}(\text{version}(F_1), \text{version}(F_2), \odot)
-$$
-
-When an observation is performed on $F_c$, the runtime checks the composite version. If the composite version has changed since the last cache entry, the projection is recomputed by evaluating the composition rule on the current $F_1$ and $F_2$.
-
-Lazy recomposition is recommended: the composite Field’s internal structure is only rebuilt when an observation is actually requested, not eagerly after every constituent update.
-
-### Reference Implementation
-
-The proof of concept evaluates a trigger as a predicate over an append-only log, which is the construction the formal semantics above describe. An entry records the Field's creation, an external event, an observation, another Field's update, or an update this Field applied.
-
-Two choices are worth stating because the specification leaves them open. The clock a temporal trigger reads is the time of the most recent applied update rather than the most recent entry, so a stream of events neither starves a temporal rule nor accelerates it, and applying an update re-arms the trigger that produced it. A conjunction reads the history, asking whether each constituent has happened at or before the entry, while a disjunction reads the entry itself; a conjunction of two distinct events would otherwise never hold at a single entry.
-
-One call applies at most one update per rule, in declaration order, so a chain of rules cannot loop inside a call, and convergence across calls is a property of the log the caller owns. Determinism is reported from the trigger set: an external event originates outside the model, so a trigger that waits for one, and any composite containing it, is not deterministic.
-
-A composite of two evolving Fields uses the version formula above as stated, with position carrying a constituent's identity, so a union and an intersection over the same constituents never share a version. The structure is rebuilt on the observation that finds the version changed, and a rebuild reads each constituent's snapshot together with the version it records for it, so a structure cannot be stamped with a version its contents do not answer.
-
-### Compiler Considerations
-
-#### Static Analysis of Update Rules
-
-The compiler can analyse update rules to:
-
-- **Determine determinism:** flag non‑deterministic triggers when the user requests a reproducible build.
-- **Detect impossible triggers:** e.g., temporal trigger on a Scheme without a time axis → error.
-- **Identify independent updates:** updates that do not affect each other can be executed in parallel.
-
-#### Code Generation for Versioned Observations
-
-The compiler generates observation code that accepts the current Field version as an implicit parameter. For example, in Rust‑like pseudocode:
-
-```rust
-fn observe(scheme: &Scheme, field: &Field, field_version: u64) -> Projection {
-    if let Some(cached) = CACHE.get((scheme.id(), field.id())) {
-        if cached.version == field_version {
-            return cached.value;
-        }
-    }
-    let value = compute_observation(scheme, field);
-    CACHE.insert(
-        (scheme.id(), field.id()), CachedEntry { value, version: field_version }
-    );
-    value
-}
-```
-
-#### Dependency Graph for Update Ordering
-
-The compiler extracts the dependency graph from `on_update(F_other)` triggers. It then computes a topological order and schedules updates accordingly. If a cycle is detected and not explicitly resolved by the user (e.g., with a `max_iterations` annotation), the compiler issues a warning and may fall back to a fixed‑point iteration strategy.
-
-### Runtime Considerations
-
-#### Trigger Monitoring
-
-A lightweight event loop or discrete‑event simulator (depending on deployment) monitors:
-
-- **Temporal triggers:** using a timer queue keyed by `(scheme, field, absolute_time)`.
-- **Event triggers:** subscribing to external event channels.
-- **Observed triggers:** evaluated after each observation, with updates queued for the next observation cycle.
-- **Dependency triggers:** propagated deterministically in topological order.
-
-#### Caching Policies
-
-Implementations may choose different caching strategies:
-
-- **No cache:** always recompute (simplest, but may be inefficient).
-- **Per‑Field LRU cache:** keep a bounded number of projections per Field.
-- **Global cache with epoch invalidation:** all projections are invalidated when any Field version changes (simple but may waste work).
-
-The choice does not affect correctness, only performance.
-
-#### Safety and Livelocks
-
-If a trigger causes a Field to update, and that update causes another trigger to fire immediately (e.g., a chain of dependency triggers), the runtime must prevent infinite loops. A typical mechanism is to limit the number of updates per observation cycle or to detect repeated updates without progress. The runtime may also provide a `max_updates` configuration parameter.
-
-### Relationship with the Open Format
-
-Future versions of the open format schema may include a `triggers` block inside a Field definition. A possible syntax sketch:
-
-```yaml
-Field:
-  id: temperature_alarm
-  constraints: value > 30
-  triggers:
-    - type: after
-      dt: 10s
-      update: constraint = value > 50
-    - type: on_event
-      event: suppression_activated
-      update: constraint = value > 60
-  deterministic: false   # because non‑deterministic event
-```
-
-This would enable static verification and cross‑language portability of dynamic evolution logic.
-
-### Additional Examples
-
-#### Deterministic Temporal Expansion with Dependency
-
-```python
-# Scheme: 1D grid with time axis t
-F = Field(constraint={x in [0,10]})
-F.add_trigger(trigger=after(10s), update=lambda f: f.expand_constraint(2))
-
-F2 = Field(constraint={x in [0,5]})
-F2.add_trigger(trigger=on_update(F), update=lambda f: f.expand_constraint(1))
-```
-
-When `F` expands every 10 seconds, `F2` expands in response, creating a cascade of deterministic constraints.
-
-#### Observed‑Triggered Feedback (Deterministic)
-
-```python
-F = Field(constraint={x in [0,100]})
-F.add_trigger(
-    trigger=when(P > 90, field=F),
-    update=lambda f: f.set_constraint({x in [0,50]})
-)
-```
-
-After an observation yields a projection greater than 90, the Field tightens the constraint. Because the projection is deterministic, the entire feedback loop is deterministic.
-
+If the Scheme has no time axis, temporal triggers are not permitted. Dependency cycles require an explicit convergence condition; without one, no update order is defined.
 
 ## Empirical Validation References {#sec-appendix-empirical-validation}
 
@@ -2642,41 +2288,14 @@ This table does not assert that SSCCS outperforms existing paradigms. It identif
 Independent work on GPU kernel programming has developed type-level layout abstractions that allow memory layouts to be composed, nested, and transformed at compile time without runtime overhead. These layout algebras, which encode shape, stride, tiling, and swizzling as type parameters, converge with SSCCS's `MemoryLayout` abstraction: both treat data placement as a declarative, compile-time property rather than a runtime decision. While these systems target conventional GPU execution and do not implement observation semantics, their existence demonstrates that layout-first, type-driven approaches to memory are not only theoretically sound but practically deployable on current hardware.
 
 
-## Tagma: Coordinate Identity and Its Measurement {#sec-appendix-tagma}
+## Ecosystem Realizations {#sec-appendix-ecosystem}
 
-The tagma block [@tagma2026wp] is an independent project that realizes the fixed-width coordinate property described in the Segment definition and the memory-layout abstraction of the main text. A fixed 16-bit value in block U+AC00-U+D7A3 is simultaneously a 1-D address, a 3-D coordinate, and a displayable character. The closed-form composition formula packs three independent axes into one 16-bit word, and decomposition recovers the axes with the same arithmetic. Of the 65,536 values in the 16-bit space, 11,172 are valid coordinates and the remaining 54,364 are detectable as invalid by the formula itself. No hash function, lookup table, or variable-length decoding participates in either direction.
+The model is instantiated by standalone projects, each specified in its own documentation. This appendix records the relationship and links the public specification of each project; it does not repeat their measurements or implementation records.
 
-The primitive has also been realised in fabric. On an ECP5 part the decoder is carried by a four-stage pipeline that closes 148.77 MHz register to register, and an image on that part sweeps the valid range, accumulates the three axes, and compares the sum on the die against a constant derived from the reference anchors. The verdict leaves the part on pins the on-board debugger reads, so the record is a comparison that ran rather than an indicator: it passes at 40, 100, 120, 125 and 140 MHz, and a deliberately wrong constant reads as a failure. A third build takes a supplied set rather than sweeping the primitive's range: one value per valid offset, 11,172 of them, and a single value moved outside the alphabet turns the verdict. A fourth compares an anchor file line by line against the packs the file carries, which is the check a sum cannot make: two packs that trade value leave the total untouched, and the die refuses the exchange. A second part, an iCE40, closes the 12 MHz board clock at 16.79 MHz, and its placed-and-routed bitstream is compared against the RTL over all 65,536 code points. The same demo fits the smallest iCE40, the LP384, at 255 of 384 logic cells (66%) and closes the 12 MHz constraint at 31.10 MHz; its placed netlist is compared against the RTL over all 65,536 code points, and the bitstream comparison remains on the UP5K.
-
-![The same part as @fig-poc-fabric, carrying the tagma verification image: an iCESugar-Pro v1.3 module in its Ext-Board, reporting the verdict over the on-board iCELink.](../_include/icesugar-pro.jpg){#fig-tagma-fabric width=58%}
-
-### Identity generation latency
-
-The reference implementation measures the consequences of this structure on ARMv8.4-A silicon with cargo bench. Identity generation resolves in 0.39 ns for a single coordinate, against 227 ns for SHA-256. At 19 coordinates, the depth that matches the SHA-256 address space, the tree fallback costs 58.6 ns while the native dense path stays flat at 0.39 ns.
-
-
-### Addressable space and spatial query
-
-The addressable space grows as $11{,}172^N$, and lookup cost does not follow the space. The dense path holds at 0.39 ns at every depth; the tree fallback costs O(N) dereferences bounded by schema depth, independent of data volume. Coordinate queries are spatial computation: a compound axis filter resolves as bitwise AND over the coordinate set at 329 Melem/s, while a hash table scan of the same data sustains 2.4 Melem/s.
-
-
-
-
-### Coordinate Identity in Key-Value Storage {#sec-appendix-tagma-map}
-
-TagmaMap exposes a HashMap-compatible API (insert, get, remove, contains_key) backed by the coordinate space, replacing the hash layer with a closed-form arithmetic mapping: zero collision probability, no bucket probing, no resizing. On ARMv8.4-A silicon, string-key conversion costs 5 ns, roughly three times faster than SipHash-2-4, and CoordMap2 get latency is scale-invariant (22.0 ns at 10k, 21.4 ns at 1M, 22.1 ns at 10M) while HashMap rises with memory pressure; the native dense path reaches 0.39 ns, and spatial queries (prefix scans, axis projections, range queries) resolve as bitwise operations at 94 ns. One prominent case is the transformer KV cache, where lookup dominates memory traffic as context grows.
-
-Realization insight. Because the coordinate is the address, the index layer disappears and lookup cost stops following data volume; the measured scale invariance is the empirical form of the structural-isolation claim.
-
-
-### Hardware Realization of the Primitive {#sec-appendix-tagma-hardware}
-
-Tagma scope: one primitive definition, two realization substrates. The same composition formula evaluates in arithmetic in software and in logic gates in hardware, and the two must agree on every input. The hardware series measures the decoder on an open toolchain (Yosys, nextpnr, icetime): 478 cells in the ev-compatible generic schema and 588 cells at the 2-input gate level, with 201 LUT4 plus 41 carry cells on iCE40, closing the 12 MHz board clock at 16.79 MHz Fmax. The roughly 300-gate claim of the Tagma whitepaper holds for the naive shift-subtract decoder (206-232 cells); timing closure requires a multiply-shift structure at roughly 2.5x the gates. The hardware value is energy, determinism, and physical embedding: the N=1 dense case already fits in L1 cache, which software exploits at 0.38 ns per access. Every artifact is verified exhaustively over all 11,172 valid code points in three independent channels (formula, Rust reference, gate netlist), with formal equivalence between RTL and the synthesized netlist over all 2^16 inputs. On a device, the placed netlist is compared on the LP384 and the bitstream on the UP5K, each over all 65,536 code points.
-
-Realization insight. The scope is itself a realization of the model: the composition formula is the Segment address space made executable, and the substrate split shows that the primitive's identity is definitional, not material. The measured gate count bounds the physical footprint, and the three-channel exhaustive verification carries the cross-validation principle of the main text into silicon.
-
-
-
+- Tagma [@tagma2026wp] realizes the fixed-width coordinate property of the Segment definition and the memory-layout abstraction in a closed-form coordinate space. Its whitepaper defines the coordinate space, identity, and canonical text; its [verification note](/projects/syntagma/verification/) records the checks and limits.
+- neXus [@nexus2026fih] instantiates the model as a peer-to-peer state fabric over immutable Facts, Intents, and Hints. Its whitepaper defines the record model and contracts; its [verification note](/projects/nexus/verification/) records the checks and limits.
+- chton [@chton2026wp] materializes the memory-layout mapping onto physical media as an IO layer contract.
+- ExaVerif [@ev2026exaverif] is an independent exhaustive verification engine used as a verification channel for the coordinate and hardware models.
 
 ## Classical Parallelism Comparisons {#sec-appendix-classical-parallelism}
 
@@ -2688,7 +2307,7 @@ The V2 model is a relaxation-based dynamical Ising machine whose terminal states
 
 Symmetry-induced parallelism arises because a single rotation of the phase circle traverses a chain of discrete spin configurations. The authors formalize this through isotonicity: a Boolean function is evaluated along the induced bit-flip chain, and when isotonicity holds, the V2 model admits a unique stable equilibrium encoding all computations along the chain. An N-bit ripple-carry adder demonstration reproduces the carry-select effect without dedicated hardware blocks.
 
-**Mapping to SSCCS primitives:**
+Mapping to SSCCS primitives:
 
 | V2 Model | SSCCS |
 |----------|-------|
@@ -2698,7 +2317,7 @@ Symmetry-induced parallelism arises because a single rotation of the phase circl
 | Symmetry transformation producing multiple spin configurations | Concurrent Observation paths |
 | Relaxation correction vanishing at equilibrium | Projection correctness guarantee |
 
-**Limitations acknowledged by the authors:** isotonicity for complex multi-output functions remains an open problem; dynamical bottlenecks can lead to metastable states; mitigation requires careful weight assignment (prime-number scaling). These inform SSCCS's compiler optimization strategy.
+Limitations acknowledged by the authors: isotonicity for complex multi-output functions remains an open problem; dynamical bottlenecks can lead to metastable states; mitigation requires careful weight assignment (prime-number scaling). These inform SSCCS's compiler optimization strategy.
 
 ### Exponential Parallelism in INBL (Kish)
 
@@ -2706,26 +2325,7 @@ Instantaneous Noise-based Logic (INBL) exploits the product space of classical n
 
 For certain problem classes, INBL achieves speedups exceeding quantum algorithms: O(log n) for phonebook lookup versus Grover's O(sqrt(n)). INBL hardware is considerably simpler than quantum hardware, requiring only modest modifications to conventional PC architectures, and inherently avoids decoherence and error correction challenges.
 
-**Relationship with SSCCS:** INBL and SSCCS occupy distinct positions on the classical parallelism spectrum. INBL utilizes stochastic noise processes to achieve probabilistic parallelism; SSCCS achieves deterministic parallelism through structural constraint composition. The two approaches are complementary: INBL demonstrates that classical systems can match or exceed quantum performance for specific tasks, while SSCCS provides a framework for verifiable, deterministic computation through structural observation rather than statistical sampling.
-
-## A Recent Implementation Case: DeepSeek Spatiotemporal Composability {#sec-appendix-deepseek-comparison}
-
-The DeepSeek paradigm [@shi2026spatiotemporal] (August 2026) is one recent concrete implementation case of dynamic composition on von Neumann hardware, comparable to the ecosystem projects rather than to the model itself. It was developed independently: its reference list contains no SSCCS work, and the parallel is convergent evolution from shared ancestors. Five structural patterns coincide with the model: explicit admissibility predicates, change classification, version-based staleness, algebraic composition, and commutation as the concurrency condition. The surface vocabulary (observation, projection, constraint, composition) carries different meanings, and the underlying definitions of computation differ: SSCCS defines computation as revelation, while the case defines it as the mutation of a shared context with rollback machinery.
-
-The case sharpened nine model-level definitions, each audited against the five foundational principles and the structural isolation requirement. Three are genuinely new definitions (observational equivalence, withdrawal ordering, failure semantics); the remaining six (committed version, observation transposition, reversible updates, the session-log invariant, binary Field replacement, declarative determinacy) are precisions of content the whitepaper already carried. Elements that import a globally mutable context, a realm-based resolution layer, or an orchestrator were excluded. The detailed audit and the engineering program are documented in the project notes.
-
-| Definition | Canonical location |
-|---|---|
-| Observational equivalence | Observation and Projection |
-| Committed version | Field Evolution and Observation Transition |
-| Observation transposition | Structural Isolation |
-| Withdrawal ordering | Field Evolution and Observation Transition |
-| Reversible updates | Determinism and Auditability |
-| Session-log invariant | Determinism and Auditability |
-| Binary Field replacement | Fault Tolerance Computing in Extreme Environments |
-| Failure semantics | Field Evolution and Observation Transition |
-| Declarative determinacy | Field Composition |
-
+Relationship with SSCCS: INBL and SSCCS occupy distinct positions on the classical parallelism spectrum. INBL utilizes stochastic noise processes to achieve probabilistic parallelism; SSCCS achieves deterministic parallelism through structural constraint composition. The two approaches are complementary: INBL demonstrates that classical systems can match or exceed quantum performance for specific tasks, while SSCCS provides a framework for verifiable, deterministic computation through structural observation rather than statistical sampling.
 
 :::
 
