@@ -518,7 +518,52 @@ This specification defines the coordinate space, its composition and inverse map
 - time sources, clocks, scheduling, or timing guarantees;
 - policy, authorization, or implementation behavior beyond the conformance conditions.
 
-Empirical evidence, including hardware runs, conformance tests, and measurements, is maintained outside this specification and cites its revision; the [verification note](/projects/syntagma/verification/) records the checks, conditions, and limits. It does not define the coordinate space and is not part of the conformance conditions.
+Empirical evidence, including hardware runs, conformance tests, and measurements, does not change this specification and cites its revision; the [verification note](https://docs.ssccs.org/projects/syntagma/verification/) records the checks, conditions, and limits. The next section summarizes that realization evidence; it is informative and is not part of the conformance conditions.
+
+## Hardware Realization {#sec-hardware-realization}
+
+This section is informative. Full checks, conditions, and limits are in the [verification note](https://docs.ssccs.org/projects/syntagma/verification/).
+
+::: {layout-ncol=2 fig-pos="H"}
+
+::: {tbl-colwidths="[36,40,24]"}
+
+| RTL and netlist check | Coverage | Result |
+|---|---|---|
+| RTL simulation | 11,172 coordinates | pass |
+| Reference anchors | 11,172 coordinates | pass |
+| Gate-level netlist | 11,172 coordinates | pass |
+| Formal equivalence | all $2^{16}$ inputs | proven |
+| Placed netlist | 65,536 values | pass |
+| Recovered bitstream | 65,536 values | pass |
+| Compose | $32^3$ triples, 11,172 coordinates | pass |
+| Distance | 11,172 coordinates | pass |
+
+:::
+
+::: {tbl-colwidths="[28,72]"}
+
+| Device and layout | Result |
+|---|---|
+| Board | iCESugar-Pro, status LED verdict |
+| Decoder | iCE40 UP5K, 255 cells, 16.79 MHz Fmax at 12 MHz |
+| Pipeline | ECP5, four stages, 148.77 MHz register to register |
+| Layout | SkyWater 130 nm, placed and routed |
+
+:::
+
+:::
+
+- The valid range fits in cache, so the hardware result is deterministic embedding and physical control.
+- The board demonstration is partial and the segment store remains a behavioral model; the verification note states both.
+
+:::{ layout="[[47,-6,47]]" }
+
+![The iCESugar-Pro board: red LED, exchanged file; green LED, reference file.](figures/icesugarpro-verdict.png){#fig-hw-verdict}
+
+![The demonstration design placed and routed in a SkyWater 130 nm standard-cell flow.](figures/gds-die.svg){#fig-hw-die}
+
+:::
 
 ## References {.unnumbered .unlisted}
 
