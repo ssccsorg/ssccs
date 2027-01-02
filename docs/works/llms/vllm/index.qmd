@@ -82,9 +82,9 @@ title_meta_items = {
     "html": [
         {"title": "Code", "link": "https://github.com/ssccsorg/vllm", "content": "vLLM fork", "icon": "bi bi-link"},
 
-        {"title": "Tech report", "link": "kvcache", "content": "KV Cache", "icon": "bi bi-link"},
+        {"title": "Tech report", "link": "https://docs.ssccs.org/works/llms/vllm/kvcache/", "content": "KV Cache", "icon": "bi bi-link"},
 
-        {"title": "Reference", "link": "/works/cern/root-ttree", "content": "CERN ROOT-Coord", "icon": "bi bi-link"},
+        {"title": "Reference", "link": "https://docs.ssccs.org/works/cern/root-ttree", "content": "CERN ROOT-Coord", "icon": "bi bi-link"},
 
         {"title": "Whitepapers", "link": "https://docs.ssccs.org/projects/syntagma/tagma/index.pdf", "content": "Tagma", "icon": "bi bi-link"},
 
@@ -98,7 +98,7 @@ title_meta_items = {
 
 vLLM is the de facto LLM serving engine. Its KV cache, managed by PagedAttention, splits into fixed-size blocks and maps logical token positions to physical blocks through a per-sequence block table. Every attention computation gathers K and V through that table, and the write path loads one table entry per token position.
 
-The tagma backend on the SSCCS vLLM fork replaces this indirection with range arithmetic: a request holds its KV blocks as contiguous ranges, so the physical block is a closed form of the logical position, with no per-position block-table load. The same structural pattern was measured end to end in the CERN ROOT-Coord work; those numbers do not project a vLLM speedup. The software level is implemented, tested, and measured on the host; the GPU serve benchmark is pending. The detailed topic report is the [KV Cache report](kvcache).
+The tagma backend on the SSCCS vLLM fork replaces this indirection with range arithmetic: a request holds its KV blocks as contiguous ranges, so the physical block is a closed form of the logical position, with no per-position block-table load. The same structural pattern was measured end to end in the CERN ROOT-Coord work; those numbers do not project a vLLM speedup. The software level is implemented, tested, and measured on the host; the GPU serve benchmark is pending. The detailed topic report is the [KV Cache report](https://docs.ssccs.org/works/llms/vllm/kvcache/).
 
 ## What SSCCS Brings
 
@@ -106,7 +106,7 @@ SSCCS is an independent, open-source computing infrastructure advancing open str
 
 ## The Problem
 
-PagedAttention reduced KV cache fragmentation but introduced an indirection layer: the per-request block table. The attention kernels and the write path resolve every token position through it, one extra memory access that scales with sequence length and batch size. Community optimizations compact the table but stay inside the paradigm. The access pattern detail is in the [KV Cache report](kvcache).
+PagedAttention reduced KV cache fragmentation but introduced an indirection layer: the per-request block table. The attention kernels and the write path resolve every token position through it, one extra memory access that scales with sequence length and batch size. Community optimizations compact the table but stay inside the paradigm. The access pattern detail is in the [KV Cache report](https://docs.ssccs.org/works/llms/vllm/kvcache/).
 
 ## The Approach
 
@@ -117,7 +117,7 @@ n(layer, block, token) = (layer * B + block) * T + token
 offset = n * bytes_per_token
 ```
 
-Requests hold contiguous block ranges from the coordinate allocator, so the physical block is derived by arithmetic with no table lookup. The mechanism, the allocator, and the implementation boundary are in the [KV Cache report](kvcache).
+Requests hold contiguous block ranges from the coordinate allocator, so the physical block is derived by arithmetic with no table lookup. The mechanism, the allocator, and the implementation boundary are in the [KV Cache report](https://docs.ssccs.org/works/llms/vllm/kvcache/).
 
 ## The Offer
 
@@ -139,7 +139,7 @@ Making the index faster is an optimization; removing the index is a structural c
 
 ## Status
 
-The implementation is a working first version on the SSCCS vLLM fork (`ssccsorg/vllm`, branch `52-tagma-kv-vllm`): the C++ engine under `csrc/tagma`, the `vllm.tagma` host extension, the scheduler-facing manager, and the write-path slot mapping, with 16 C++ engine tests, 23 Python tests at the software level, and the host benchmark passing. The software level is complete and measured on the host; the GPU serve benchmark (paged against tagma, ShareGPT at 16K and 128K context), the read-path decision, and MLA and hybrid cache support are pending. The upstream PR is opened only after the measured comparison and a human review of every changed line. The detailed measured results are in the [KV Cache report](kvcache).
+The implementation is a working first version on the SSCCS vLLM fork (`ssccsorg/vllm`, branch `52-tagma-kv-vllm`): the C++ engine under `csrc/tagma`, the `vllm.tagma` host extension, the scheduler-facing manager, and the write-path slot mapping, with 16 C++ engine tests, 23 Python tests at the software level, and the host benchmark passing. The software level is complete and measured on the host; the GPU serve benchmark (paged against tagma, ShareGPT at 16K and 128K context), the read-path decision, and MLA and hybrid cache support are pending. The upstream PR is opened only after the measured comparison and a human review of every changed line. The detailed measured results are in the [KV Cache report](https://docs.ssccs.org/works/llms/vllm/kvcache/).
 
 ## References
 

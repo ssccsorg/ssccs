@@ -65,7 +65,7 @@ format:
 #| context: local
 title_meta_items = {
     "html": [
-        {"title": "References", "link": "./verification/", "content": "Verification", "icon": "bi bi-link"},
+        {"title": "References", "link": "https://docs.ssccs.org/projects/nexus/verification/", "content": "Verification", "icon": "bi bi-link"},
     ],
 }
 ```
@@ -303,9 +303,9 @@ Record systems conventionally assign identity by hashing content and resolving c
 
 ### Identity Path and Size {#sec-identity-size}
 
-Let $\mathcal A$ be the 11,172 valid Tagma coordinates, and let $R=|\mathcal A|=11{,}172$. An identity in neXus is a coordinate path $q=(q_0,\ldots,q_{N-1})\in\mathcal A^N$; the record layer uses $N=20$. The identity space is $\mathcal I_N=\mathcal A^N$, with $|\mathcal I_N|=R^N$. Depth 20 is the minimum that injectively encodes a 256-bit digest, since $19\log_2 R\approx 255.5<256$ and $20\log_2 R\approx 268.9$; $|\mathcal I_{20}|=11{,}172^{20}\approx 2^{268.9}$.
+Let $\mathcal A$ be the Tagma coordinate set, with $|\mathcal A|=11{,}172$. An identity in neXus is a coordinate path $q=(q_0,\ldots,q_{N-1})\in\mathcal A^N$; the record layer uses $N=20$. The identity space is $\mathcal I_N=\mathcal A^N$, with $|\mathcal I_N|=|\mathcal A|^N$. Depth 20 is the minimum that injectively encodes a 256-bit digest, since $19\log_2|\mathcal A|\approx 255.5<256$ and $20\log_2|\mathcal A|\approx 268.9$; $|\mathcal I_{20}|=|\mathcal A|^{20}\approx 2^{268.9}$.
 
-The identity value is the authority for ordering, equality, and addressing. Its canonical text is the depth-20 text defined by Tagma: 60 lowercase base-36 characters, three per coordinate. The canonical text map is injective and order-preserving, and a text is accepted only in the canonical form that Tagma defines.
+The identity value is the authority for ordering, equality, and addressing. Its canonical text is the depth-20 text defined by Tagma, and a text is accepted only in that canonical form. The canonical text map is injective and order-preserving.
 
 The coordinates of a record identity are positional digits of the identity digest. They carry no semantic axis, so a query does not decode a record field from them. The record carries its semantic fields (origin, creator, entity kind, and time) in its own framing; a query names those fields.
 
@@ -325,7 +325,7 @@ The identity function and its encoding are stated in @sec-appendix-coord. The tw
 
 ```{python}
 #| label: fig-nexus-identity
-#| fig-cap: "Identity derivation: identifying fields pass through the fixed function Φ to a 256-bit digest, which is encoded as a depth-20 coordinate path and its canonical text."
+#| fig-cap: "Identity derivation: identifying fields pass through the fixed function $\\Phi$ to a 256-bit digest, which is encoded as a depth-20 coordinate path and its canonical text."
 dot("""
 digraph NexusIdentity {
     rankdir=LR;
@@ -336,7 +336,7 @@ digraph NexusIdentity {
     Phi [label="fixed function Phi", shape=diamond, fillcolor="#ffe9c9"];
     Digest [label="256-bit digest", fillcolor="#f7f3e8"];
     Path [label="depth-20 coordinate path\nq in A^20", fillcolor="#d8f0e0"];
-    Text [label="canonical text\n60 base-36 characters", fillcolor="#eef4ee"];
+    Text [label="canonical text", fillcolor="#eef4ee"];
 
     Fields -> Phi;
     Phi -> Digest;
@@ -360,7 +360,7 @@ The storage contract defines the record surface a deployment implements. It is a
 
 ### The storage surface {#sec-storage-primitives}
 
-The surface is a flat key space with four operations: read, write, list, and delete. A record lives at the key its address implies; the address is the depth-20 canonical text of 60 base-36 characters. Three semantics hold for every implementation.
+The surface is a flat key space with four operations: read, write, list, and delete. A record lives at the key its address implies; the address is the depth-20 canonical text defined by Tagma. Three semantics hold for every implementation.
 
 - Listing a prefix that does not exist is an empty enumeration.
 - A key returned by list is readable by read without modification.
@@ -538,7 +538,7 @@ $$ \forall i\in I_{\mathrm{concluded}}:\ \exists!\, f\in F\ \text{ with }\ \math
 
 Identity derivation. Every record identity is a depth-20 Tagma coordinate path derived by the fixed function $\Phi(\mathrm{kind}, \mathrm{origin}, \mathrm{creator}, \mathrm{content})$ of @sec-identity-derivation. The function is deterministic and content-derived: the same inputs yield the same identity on every implementation, and distinct content yields a distinct identity up to the collision resistance of the content hash. At depth 20 the resulting 256-bit digest is encoded injectively into the coordinate path. Two conforming implementations derive the same identity for the same inputs.
 
-Coordinate membership and canonical text. Every coordinate is a valid Tagma coordinate and every identity is a depth-20 coordinate path. The canonical text of an identity has length 60, uses only the lowercase base-36 alphabet, and encodes each coordinate in a three-character window. A text is accepted only in the canonical form defined by Tagma. The canonical text map is injective and order-preserving.
+Coordinate membership and canonical text. Every coordinate is a valid Tagma coordinate and every identity is a depth-20 coordinate path. The canonical text of an identity is the depth-20 form defined by Tagma, and a text is accepted only in that canonical form. The canonical text map is injective and order-preserving.
 
 Conflict semantics. A write at a free coordinate is accepted. A write at an occupied coordinate with the same content hash is idempotent. A write at an occupied coordinate with a different content hash is refused as a conflict, and the existing record stands.
 
@@ -550,11 +550,7 @@ Runtime contract. Peers interact only through the FIH record surface. There is n
 
 Bit exactness and representation independence. Two conformant implementations $A$ and $B$ agree on every input $x$ for coordinate composition, decomposition, identity derivation, and canonical text encoding, $A(x)=B(x)$, across languages, platforms, and representations. The coordinate value is the authority for ordering and comparison; the canonical text is a boundary representation.
 
-The coordinate conditions are finite and decidable in the Tagma space. The depth-20 identity space is $\mathcal I_{20}=\mathcal A^{20}$, with
-
-$$ |\mathcal A|=11{,}172,\qquad |\mathcal I_{20}|=11{,}172^{20}, $$
-
-the identity derivation is a fixed function of its inputs, and the canonical text conditions are finite over the depth-20 text set.
+The coordinate conditions are finite and decidable in the Tagma space. The depth-20 identity space is $\mathcal I_{20}=\mathcal A^{20}$ with $|\mathcal I_{20}|=|\mathcal A|^{20}$, the identity derivation is a fixed function of its inputs, and the canonical text conditions are finite over the depth-20 text set.
 
 The model path of @sec-model instantiates the conditions: a Fact $f_0$ recording the value 3, an Intent $i_1$ bounded by a Hint and proposing the addition of 5, and the Fact $f_1$ concluded from them form $\pi=(f_0,i_1,f_1)$, and replaying $\pi$ from its recorded Facts reproduces $f_1$.
 
@@ -570,13 +566,13 @@ This specification defines the record model, the coordinate identity, the storag
 - the governance economy, consensus, ordering, and propagation;
 - learning extensions, cross-modal verification, application instances, bindings, or roadmap.
 
-Empirical evidence, including conformance tests, realizations, and measurements, is maintained outside this specification and cites its revision; the [verification note](/projects/nexus/verification/) records the checks, conditions, and limits. It does not define the record model or the contracts and is not part of the conformance conditions.
+Empirical evidence, including conformance tests, realizations, and measurements, is maintained outside this specification and cites its revision; the [verification note](https://docs.ssccs.org/projects/nexus/verification/) records the checks, conditions, and limits. It does not define the record model or the contracts and is not part of the conformance conditions.
 
 ## References {.unnumbered .unlisted}
 
 - SSCCS Initiative, *Scheme–Segment Composition Computing System*, DOI: [10.5281/zenodo.18759106](https://doi.org/10.5281/zenodo.18759106).
-- *Tagma*, coordinate primitive whitepaper, DOI: [10.5281/zenodo.21302508](https://doi.org/10.5281/zenodo.21302508); see also [Tagma verification and boundaries](/projects/syntagma/verification/).
-- *chthon*, IO layer contract, [docs.ssccs.org/projects/chton](https://docs.ssccs.org/projects/chton).
+- *Tagma*, coordinate primitive whitepaper, DOI: [10.5281/zenodo.21302508](https://doi.org/10.5281/zenodo.21302508); see also [Tagma verification and boundaries](https://docs.ssccs.org/projects/syntagma/verification/).
+- *Chton*, IO layer contract, [docs.ssccs.org/projects/chton](https://docs.ssccs.org/projects/chton).
 
 {{< include ../../_include/_license.md >}}
 
@@ -615,11 +611,11 @@ Governing rules: observe as Fact, act as Intent; a concluded Intent emits exactl
 
 ## Coordinate Identity Specification {#sec-appendix-coord}
 
-An identity is a depth-20 path in the Tagma coordinate space. Let $\mathcal D=\{0,1\}^{256}$ and let $\iota:\mathcal D\hookrightarrow\mathcal I_{20}$ be the encoding of a digest as a base-11,172 depth-20 coordinate path defined by Tagma. The identity function factors as $\Phi=\iota\circ\Psi$, where $\Psi$ maps the record's identifying fields (entity kind, origin, creator, and content) to $\mathcal D$. Because $|\mathcal I_{20}|=11{,}172^{20}>2^{256}$, the encoding is injective. The function $\Psi$ is fixed and shared by every conforming implementation.
+An identity is a depth-20 path in the Tagma coordinate space. Let $\mathcal D=\{0,1\}^{256}$ and let $\iota:\mathcal D\hookrightarrow\mathcal I_{20}$ be the encoding of a digest as a depth-20 coordinate path defined by Tagma. The identity function factors as $\Phi=\iota\circ\Psi$, where $\Psi$ maps the record's identifying fields (entity kind, origin, creator, and content) to $\mathcal D$. Because $|\mathcal I_{20}|=|\mathcal A|^{20}>2^{256}$, the encoding is injective. The function $\Psi$ is fixed and shared by every conforming implementation.
 
 | Configuration | Coordinates | Space size | Role |
 |---------------|-------------|------------|------|
-| record identity | 20 | $11{,}172^{20} \approx 2^{268.9}$ | canonical record identity; encodes a 256-bit digest |
+| record identity | 20 | $\lvert\mathcal A\rvert^{20} \approx 2^{268.9}$ | canonical record identity; encodes a 256-bit digest |
 
 Earlier identity forms are legacy surfaces and are outside the record-layer contract.
 
@@ -627,7 +623,7 @@ Conflict semantics: a coordinate occupied by different content is a conflict and
 
 ## Storage Contract Specification {#sec-appendix-storage}
 
-The storage surface is a flat key space over a medium, with read, write, list, and delete. A record lives at the key its address implies; the address is the depth-20 canonical text of 60 base-36 characters.
+The storage surface is a flat key space over a medium, with read, write, list, and delete. A record lives at the key its address implies; the address is the depth-20 canonical text defined by Tagma.
 
 The following semantics hold for every conforming implementation.
 
@@ -651,7 +647,7 @@ The on-medium layout, key prefixes, record encoding, durability policy, tiering,
 | Intent | proposed operation with a claim, heartbeat, release, and conclude lifecycle |
 | Hint | volatile, read-only constraint |
 | Identity | a depth-20 coordinate path derived from the record's identifying inputs |
-| Canonical text | the 60-character lowercase base-36 representation of an identity |
+| Canonical text | the depth-20 text of an identity, in the form Tagma defines |
 | Conflict guard | content-hash check that refuses a different record at an occupied coordinate |
 | Provenance | the links an Intent records to the Facts it departs from and the Fact it produced |
 | Replay | deterministic reproduction of the result of a recorded path over the record set |

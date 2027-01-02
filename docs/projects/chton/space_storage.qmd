@@ -62,7 +62,7 @@ In Chton, a coordinate resolves to a physical address through arithmetic, not lo
 
 ## Minimal Silicon Footprint
 
-Chton's decoder is estimated at ~300 gates, a combinational circuit that validates a 16-bit coordinate and extracts its structural components; the figure is design space until HDL synthesis. This replaces hash units and index controllers that consume significantly more silicon area and power. For radiation-hardened implementations, smaller silicon area means lower probability of radiation-induced faults and simpler fault-tolerance strategies.
+Chton's decoder is a small combinational circuit that validates a 16-bit coordinate and extracts its structural components; the synthesized decoder is 478 generic cells (588 at the 2-input gate level) and 255 ICESTORM_LC after place and route. This replaces hash units and index controllers that consume significantly more silicon area and power. For radiation-hardened implementations, smaller silicon area means lower probability of radiation-induced faults and simpler fault-tolerance strategies.
 
 ## Alignment with 2026 Space Computing Research
 
@@ -80,7 +80,7 @@ Space-Based Computing Networks. A 2026 survey of space-based computing networks 
 
 Chton's space-grade implementation would follow a phased approach grounded in the in-repo implementation and benchmarks.
 
-Phase 0: Radiation-Hardened Core. The 300-gate decoder can be implemented in radiation-hardened CMOS or FPGA fabric. Existing space-grade MRAM solutions already demonstrate "inherent radiation immunity, permanent data retention, unlimited endurance, deterministic nanosecond writes". Chton's addressing layer would sit above these media, providing the structural access method.
+Phase 0: Radiation-Hardened Core. The coordinate decoder can be implemented in radiation-hardened CMOS or FPGA fabric. Existing space-grade MRAM solutions already demonstrate "inherent radiation immunity, permanent data retention, unlimited endurance, deterministic nanosecond writes". Chton's addressing layer would sit above these media, providing the structural access method.
 
 Phase 1: Orbital Demonstration. A CubeSat or small satellite payload could demonstrate Chton's storage layer in LEO, measuring power consumption, access latency, and error rates against conventional index-based storage under actual radiation conditions.
 
@@ -94,7 +94,7 @@ Phase 2: Integration with Orbital AI Workloads. As orbital AI inference becomes 
 | Access Complexity | O(log n) to O(n) | O(1) dense, bounded-linear tree |
 | Index Maintenance | Required on every write | None |
 | Serialization | Required | None (memory layout = storage format) |
-| Decoder Complexity | Significant (hash unit, index controller) | ~300 gates |
+| Decoder Complexity | Significant (hash unit, index controller) | 478 generic cells, 255 ICESTORM_LC placed |
 | Radiation Vulnerability | Index structures are corruption-prone | Minimal control logic |
 | Power Profile | Index operations add overhead | Arithmetic only on access |
 

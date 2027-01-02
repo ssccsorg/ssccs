@@ -68,7 +68,7 @@ format:
 title_meta_items = {
     "html": [
         {"title": "DOI", "link": "https://doi.org/10.5281/zenodo.18759106", "content": "10.5281/zenodo.18759106", "icon": "bi bi-file-text"},
-        {"title": "View Slides", "link": "/works/pt.pdf", "content": "PDF", "icon": "bi bi-file-pdf"},
+        {"title": "View Slides", "link": "https://docs.ssccs.org/works/pt.pdf", "content": "PDF", "icon": "bi bi-file-pdf"},
     ]
 }
 ```
@@ -504,7 +504,7 @@ Relations are immutable once the Scheme is created; they define the static topol
 
 The mapping $L: \mathbb{R}^d \to \mathcal{L}$ assigns each coordinate a logical address, decoupling the Scheme’s geometric structure from the physical memory hierarchy. A memory-layout declaration (the Scheme's `MemoryLayout`) names a layout type and defines a mapping function. Available layout types include Linear, Row-Major, Column-Major, Space-Filling Curve, Hierarchical, Graph-Based, and Custom layouts, each mapping coordinates to logical addresses in a distinct manner.
 
-The logical address $\ell = L(c)$ consists of a space identifier and an offset within that space. It serves as an intermediate representation that the compiler later translates to physical addresses according to the target hardware’s memory hierarchy. The layout type in the declaration is a critical design choice: it determines how structurally adjacent Segments are placed in physical memory, thereby minimizing data movement during observation. (See *-@sec-appendix-scheme-enumerations* [*-@sec-appendix-memory-layout*] for more details.) An independent project, the chton layer [@chton2026wp], materializes this mapping onto physical media: it separates the IO flow from the storage vessel and routes a coordinate space to concrete origins.
+The logical address $\ell = L(c)$ consists of a space identifier and an offset within that space. It serves as an intermediate representation that the compiler later translates to physical addresses according to the target hardware’s memory hierarchy. The layout type in the declaration is a critical design choice: it determines how structurally adjacent Segments are placed in physical memory, thereby minimizing data movement during observation. (See *-@sec-appendix-scheme-enumerations* [*-@sec-appendix-memory-layout*] for more details.) An independent project, the Chton layer [@chton2026wp], materializes this mapping onto physical media: it separates the IO flow from the storage vessel and routes a coordinate space to concrete origins.
 
 #### Observation Rules
 
@@ -1476,7 +1476,7 @@ The comparison settles the cost of the two encodings. At this size a multiplier 
 
 ### The Coprocessor as a Physical Block {#sec-appendix-poc-silicon}
 
-The carrier answers the anchors on a part. It is not the only place the SystemVerilog becomes silicon. The same units and coprocessor are synthesized to SkyWater 130 nm high-density cells and placed and routed by the OpenROAD flow, under the same open toolchain used for the Tagma hardware record in the [Tagma verification note](/projects/syntagma/verification/). Two results matter for the model, and neither is a speed claim.
+The carrier answers the anchors on a part. It is not the only place the SystemVerilog becomes silicon. The same units and coprocessor are synthesized to SkyWater 130 nm high-density cells and placed and routed by the OpenROAD flow, under the same open toolchain used for the Tagma hardware record in the [Tagma verification note](https://docs.ssccs.org/projects/syntagma/verification/). Two results matter for the model, and neither is a speed claim.
 
 The first is that the block that closes timing is the block the testbenches drive. Every constraint unit, projector, and composition unit is instantiated inside the placed design, so the layout and the simulation describe one structure rather than two that share a port list. A hardware claim that rests on a netlist the tests never exercise would be a claim about a different circuit; this flow keeps them the same object, which is the only way the simulation result transfers to the die.
 
@@ -2250,11 +2250,12 @@ Independent work on GPU kernel programming has developed type-level layout abstr
 
 ## Ecosystem Realizations {#sec-appendix-ecosystem}
 
-The model is instantiated by standalone projects, each specified in its own documentation. This appendix records the relationship and links the public specification of each project; it does not repeat their measurements or implementation records.
+The model is instantiated by standalone projects in the ecosystem, each specified in its own documentation. This appendix records the relationship and links the public specification of each project; it does not repeat their measurements or implementation records.
 
-- Tagma [@tagma2026wp] realizes the fixed-width coordinate property of the Segment definition and the memory-layout abstraction in a closed-form coordinate space. Its whitepaper defines the coordinate space, identity, and canonical text; its [verification note](/projects/syntagma/verification/) records the checks and limits.
-- neXus [@nexus2026fih] instantiates the model as a peer-to-peer state fabric over immutable Facts, Intents, and Hints. Its whitepaper defines the record model and contracts; its [verification note](/projects/nexus/verification/) records the checks and limits.
-- chton [@chton2026wp] materializes the memory-layout mapping onto physical media as an IO layer contract.
+- [synTagma](https://docs.ssccs.org/projects/syntagma/) defines the class of structural coordinate primitives: its membership properties, the shared algebra, and the addressing boundary. Tagma is its first published member.
+- Tagma [@tagma2026wp] realizes the fixed-width coordinate property of the Segment definition and the memory-layout abstraction in a closed-form coordinate space. Its whitepaper defines the coordinate space, identity, and canonical text; its [verification note](https://docs.ssccs.org/projects/syntagma/verification/) records the checks, measurements, and limits.
+- neXus [@nexus2026fih] instantiates the model as a peer-to-peer state fabric over immutable Facts, Intents, and Hints. Its whitepaper defines the record model and contracts; its [verification note](https://docs.ssccs.org/projects/nexus/verification/) records the checks and limits.
+- Chton [@chton2026wp] materializes the memory-layout mapping onto physical media as an IO layer contract.
 - ExaVerif [@ev2026exaverif] is an independent exhaustive verification engine used as a verification channel for the coordinate and hardware models.
 
 ## Classical Parallelism Comparisons {#sec-appendix-classical-parallelism}

@@ -58,6 +58,18 @@ These measurements are realization results under the stated conditions. They sup
 | Streaming decoder, ECP5 | register-to-register path, four pipeline stages | 148.77 MHz Fmax, one value per clock |
 | Segment store | 11,172 slots of 16 bits | about 22 KB raw storage; estimated Sky130 area is 32 to 127 times the decoder |
 
+The software realization is measured on ARMv8.4-A silicon.
+
+| Measurement | Condition | Result |
+|---|---|---|
+| Identity generation | single coordinate | 0.39 ns; SHA-256 reference 227 ns |
+| Tree fallback | depth 19 | 58.6 ns |
+| Dense lookup | every depth | 0.39 ns |
+| Compound axis filter | coordinate set | 329 Melem/s; hash table scan of the same data 2.4 Melem/s |
+| String key conversion | one key | 5 ns, about 3x faster than SipHash-2-4 |
+| Coordinate map get | 10k / 1M / 10M entries | 22.0 / 21.4 / 22.1 ns |
+| Spatial query | prefix, axis projection, range | 94 ns |
+
 The decoder on LP384 passes the placed-netlist channel over all 65,536 values. Its bitstream recovery channel is unavailable because the recovery flow misclassified four control outputs as inputs; that channel is not claimed. The iCE40 UP5K bitstream channel passes over all 65,536 values.
 
 ## Limits and negative results
